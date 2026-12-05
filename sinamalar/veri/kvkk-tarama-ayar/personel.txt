@@ -1,0 +1,4 @@
+# Sınama için UYDURMA kurum personeli listesi: her satırda "Ad SOYAD;Unvan" (soyad büyük harfle)
+Selim KARAOĞLU;Başkan Yardımcısı
+Zekeriya Cengiz ÖRNEKTAŞ;Koordinatör
+Mehmet Ali KARAKAYA;Uzman

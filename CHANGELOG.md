@@ -1,0 +1,50 @@
+# Sürüm geçmişi
+
+### Sürüm 0.28.3 (05.12.2026)
+
+- **Ayarlar penceresi.** Uzun seçenek yazıları (Hukuk belgesi ayarı ve ötekiler) satıra sarılır; "Sağlık, sendika,
+  din ve kişi hakkındaki mahkûmiyet yine durdurur" uyarısı artık sağdan kesilmez.
+- Ekran görüntüleri güncel sürümle yenilendi.
+
+### Sürüm 0.28.2 (04.12.2026)
+
+- **e-Yazışma paketi (.eyp) açılır.** Üst yazı ve ekler ayrı ayrı temizlenir; imza ve üstveri dosyaları açılmaz.
+- **Kişi adı.** Unvan, hitap ya da belgedeki tam adla birlikte geçen kısaltılmış ad ("Murat Ö.", "Sayın M. Duran"), ters yazım ("ÇAKMAK, Ferdi"), akrabalık hitabı, XML alanındaki
+  ad, aynı satırda ardışık etiketli ad, soyadı kurum soneki olan kişi. Yeni kör kümede 236/264 yerine 255/264 ad
+  (ikinci sayı kör değildir; ayrıntı [Bilinen sınırlar](belgeler/BILINEN-SINIRLAR.md)).
+- **Daha az gereksiz durdurma.** Matbu sözleşme maddesi, iş sağlığı ve güvenliği görev tanımı ve yasaklılık sorgu
+  çıktısı tek başına özel nitelikli veri sayılmaz; içindeki kimlik numarası maskelenir.
+- **Taranmış belge.** Tabloda ikinci okuma geçişi, imza bloğunda bozuk okunan ad için hoşgörü; hiç maske çıkmayan
+  taranmış belgede uyarı.
+- **Komut satırı.** `--help` kullanımı yazar; bilinmeyen seçenek pencere açmaz, 2 koduyla döner; `--surum` yazı tanıma
+  kurulumu eksikse 1 koduyla döner.
+
+### Sürüm 0.28.1: ilk herkese açık sürüm (29.11.2026)
+
+**Ne maskeler.** T.C. kimlik numarası, IBAN, kart, telefon, e-posta, ad-soyad, adres, doğum tarihi, plaka, pasaport,
+vergi kimlik numarası (vergi dairesi yazımıyla da), abone numarası, şifre ve API anahtarı, IP adresi ve kullanıcının eklediği terimler. Her maske numaralıdır
+([KİŞİ#1], [TC#1], [IBAN#1]); aynı değer belgenin her yerinde aynı numarayı alır. Adın yanında rol yazıyorsa etiket
+rolü taşır ([DAVACI#1], [TANIK#2]).
+
+**Ne okur.** Word, Excel, PowerPoint, PDF, metin dosyaları, fotoğraf ve taranmış belge, UYAP belgesi (.udf). Taranmış
+sayfada yazı tanıma bilgisayarda yapılır (Tesseract; okuyamadığı sayfada yerel ikinci motor). Word'deki gizli yazı,
+PDF'deki görünmeyen yazı ve gömülü ekler temiz kopyaya alınmaz.
+
+**Ne zaman durdurur.** Sağlık, din, ırk, sendika üyeliği gibi özel nitelikli veri, gizlilik damgası, disiplin ve
+soruşturma evrakı, adli sicil, mal bildirimi ve kimlik belgesi görülürse temiz kopya üretilmez. Dilekçe ve vekaletname
+üzerinde çalışanlar için **Hukuk belgesi ayarı** usul sözcüklerinde belgeyi durdurmaz, dikkat notu verir; özel
+nitelikli veri bu ayarda da durdurur.
+
+**Nasıl çalışır.**
+- Masaüstü programı: belge pencereye sürüklenir, temiz kopya `Masaüstü\KVKK Temiz Belgeler` klasörüne yazılır.
+  **Önizle** penceresinde açık kalan yer elle maskelenir, yanlış maske kaldırılır.
+- Komut satırı: `tarama.py --konsol`, `--metin`.
+- Kod ajanları: Claude Code eklentisi (yerel `maskeli_oku` aracı, okuma kancası, beceri); Claude Desktop, Codex,
+  Cursor, Gemini CLI ve GitHub Copilot için kurulum [YAPAY-ZEKA-ARACLARI.md](belgeler/YAPAY-ZEKA-ARACLARI.md)'de.
+- Windows için kurulumsuz paket: Python ve kütüphaneler içindedir. Program ağ bağlantısı açmaz; ağ girişimleri
+  içeriden engellenir.
+
+**Sınırlar.** Her kişisel veriyi bulacağı garanti edilmez; temiz kopya paylaşılmadan önce gözle okunmalıdır.
+Maskelenmiş belge anonim sayılmaz. Ayrıntı: [Bilinen sınırlar](belgeler/BILINEN-SINIRLAR.md).
+
+Sınamalar gerçek kişi verisi içermez; T.C. kimlik numaraları doğrulama hanesi tutan uydurma değerlerdir.

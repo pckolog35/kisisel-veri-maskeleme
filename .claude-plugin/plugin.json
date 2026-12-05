@@ -1,0 +1,21 @@
+{
+  "name": "kisisel-veri-maskeleme",
+  "version": "0.28.3",
+  "description": "Belgeyi bu bilgisayarda maskeler; yapay zekâ aracına asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir. Ağ bağlantısı açmaz.",
+  "author": {
+    "name": "Kişisel Veri Maskeleme"
+  },
+  "license": "MIT",
+  "keywords": [
+    "kişisel veri",
+    "maskeleme",
+    "6698",
+    "gizlilik",
+    "yerel",
+    "ocr"
+  ],
+  "icon": ".claude-plugin/icon.png",
+  "network": {
+    "hosts": []
+  }
+}

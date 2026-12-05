@@ -1,0 +1,25 @@
+name: Hata bildirimi
+description: Program açılmıyor, çöküyor ya da beklenmeyen bir sonuç veriyor
+title: "[Hata] "
+labels: ["hata"]
+body:
+  - type: checkboxes
+    attributes:
+      label: Kişisel veri
+      options:
+        - label: Bu formda ve eklerde gerçek kişiye ait hiçbir bilgi yok; bütün adlar ve numaralar uydurma.
+          required: true
+  - type: input
+    attributes:
+      label: Sürüm
+      description: Pencerenin başlığında yazar.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Windows sürümü
+  - type: textarea
+    attributes:
+      label: Ne yaptınız, ne oldu, ne bekliyordunuz
+    validations:
+      required: true

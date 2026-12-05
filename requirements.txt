@@ -1,0 +1,14 @@
+# Kişisel Veri Maskeleme çalışma bağımlılıkları (sınanan sürümler, 09.11.2026)
+pypdfium2>=4.30,<6
+Pillow>=10
+numpy>=1.26
+opencv-python-headless>=4.9
+openpyxl>=3.1
+python-docx>=1.1
+lxml>=5
+# ikinci OCR motoru (PP-OCRv6, yalnız Tesseract'ın okuyamadığı sayfada; modeller ../ppocr/, 27.11.2026)
+onnxruntime>=1.20,<2
+# yalnız sınama ve örnek belge üretimi için
+reportlab>=4
+python-pptx>=0.6
+pytest>=8

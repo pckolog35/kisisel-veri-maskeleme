@@ -1,0 +1,16 @@
+name: Öneri
+description: Yeni özellik ya da iyileştirme
+title: "[Öneri] "
+labels: ["öneri"]
+body:
+  - type: checkboxes
+    attributes:
+      label: Kişisel veri
+      options:
+        - label: Bu formda ve eklerde gerçek kişiye ait hiçbir bilgi yok; bütün adlar ve numaralar uydurma.
+          required: true
+  - type: textarea
+    attributes:
+      label: Hangi ihtiyaç, nasıl bir çözüm
+    validations:
+      required: true

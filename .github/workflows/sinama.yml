@@ -1,0 +1,48 @@
+name: Sınama
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sinama:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bağımlılıklar
+        run: pip install -r requirements.txt
+      - name: Tesseract ve Türkçe dil verisi
+        run: |
+          # Chocolatey sunucusu ara sıra 504 verir: birkaç kez denenir
+          foreach ($i in 1..5) {
+            choco install tesseract --no-progress -y
+            if (Test-Path "C:\Program Files\Tesseract-OCR\tesseract.exe") { break }
+            Start-Sleep (30 * $i)
+          }
+          $t = "C:\Program Files\Tesseract-OCR"
+          Copy-Item "$t" tesseract -Recurse
+          New-Item -ItemType Directory tessdata | Out-Null
+          Copy-Item "$t\tessdata\configs" tessdata\configs -Recurse
+          $ozet = @{ tur = "e0c3338dc17503dc7d335a507c9ae01b2b46cfd07561171e1e1ac55d85e8e438"
+                     eng = "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba" }
+          foreach ($d in $ozet.Keys) {
+            $f = "tessdata\$d.traineddata"
+            Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_best/raw/4.1.0/$d.traineddata" -OutFile $f
+            if ((Get-FileHash $f).Hash -ne $ozet[$d]) { throw "Dil dosyası özeti tutmuyor: $d" }
+          }
+      - name: Kurulum denetimi
+        run: python tarama.py --surum
+      - name: Sınamalar
+        run: python -m pytest sinamalar -q

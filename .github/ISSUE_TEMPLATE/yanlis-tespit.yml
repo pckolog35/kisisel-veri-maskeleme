@@ -1,0 +1,34 @@
+name: Yanlış tespit
+description: Bir bilgi kaçtı ya da gereksiz silindi
+title: "[Tespit] "
+labels: ["tespit"]
+body:
+  - type: checkboxes
+    attributes:
+      label: Kişisel veri
+      options:
+        - label: Bu formda ve eklerde gerçek kişiye ait hiçbir bilgi yok; bütün adlar ve numaralar uydurma.
+          required: true
+  - type: dropdown
+    attributes:
+      label: Sorun
+      options:
+        - Maskelenmesi gereken bilgi açık kaldı
+        - Maskelenmemesi gereken ifade silindi
+        - Belgenin rengi (KIRMIZI, SARI, YEŞİL) yanlış
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Uydurma verili örnek cümle
+      description: Aynı yazım biçimini taşıyan uydurma bir cümle yazın.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Çıkan sonuç ve beklenen sonuç
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Sürüm
