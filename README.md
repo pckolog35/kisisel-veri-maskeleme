@@ -17,22 +17,31 @@ numarası, IBAN, telefon, ad ve adres gibi kişisel verileri **bilgisayarınızd
 3. Belgeyi pencereye sürükleyin: Word, Excel, PowerPoint, PDF, UYAP belgesi (UDF), e-Yazışma paketi (EYP), fotoğraf, metin, CSV.
 4. **Önizle** ile temiz kopyayı okuyun; açık kalan yeri seçip maskeleyin, yanlış maskeyi kaldırın. Sonra `Masaüstü\KVKK Temiz Belgeler` klasöründen yapay zekâ aracına ekleyin.
 
-Hangi yapay zekâ aracını kullandığınız fark etmez. Komut satırı ya da kod düzenleyici ajanı kullanıyorsanız ajan belgeyi
-sizin yerinize maskeletip yalnız maskeli kopyayı okuyabilir: [Yapay zekâ araçları](belgeler/YAPAY-ZEKA-ARACLARI.md).
-Dosyayı doğrudan sohbete eklerseniz program araya giremez.
+Hangi yapay zekâ aracını kullandığınız fark etmez. Dosyayı doğrudan sohbete eklerseniz program araya giremez; önce maskeleyin.
 
-Claude Code kullanıyorsanız depo eklenti olarak da kurulur; asıl belgenin okunmasını durdurur ve yalnız maskeli metni
-veren `maskeli_oku` aracını ekler:
+Ekran görüntülü anlatım: [Hızlı başlangıç](belgeler/HIZLI-BASLANGIC.md). Paket dijital imzalı değildir, Windows
+SmartScreen uyarabilir; zip dosyasının SHA-256 özetini sürüm sayfasındaki değerle karşılaştırın.
+
+## Yapay zekâ ajanıyla kullanım: Claude Code eklentisi, MCP aracı, skill
+
+Claude Code, Codex, Cursor gibi bilgisayarınızdaki dosyayı kendisi okuyan bir ajan kullanıyorsanız belgeyi elle
+maskelemeniz gerekmez: ajana dosyanın **yolunu** yazarsınız, ajan belgeyi bu programla maskeletir ve yalnız maskeli metni okur.
+
+| Ajan | Ne kurulur | Ne sağlar |
+|---|---|---|
+| **Claude Code** | Bu depo eklenti olarak | Kanca, asıl belgenin Read ya da kabuk komutuyla okunmasını **durdurur**; `maskeli_oku` aracı yalnız maskeli metni verir; skill Claude'a önce maskelemesini söyler |
+| **Claude Desktop** | `maskeli_oku` yerel MCP sunucusu | Belgeyi bu bilgisayarda maskeler, Claude'a yalnız maskeli metni verir |
+| **Codex, Cursor, Gemini CLI, GitHub Copilot** | `ajan/AGENTS.md` kuralı ve `maskeli_oku` MCP sunucusu | Kural ajana önce maskeletmesini söyler, araç maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; bu ajanlarda sınanmadı |
+
+Claude Code eklentisi (Python 3.10 ve `pip install -r requirements.txt` gerekir):
 
 ```
 /plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
 /plugin install kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 
-`<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad).
-
-Ekran görüntülü anlatım: [Hızlı başlangıç](belgeler/HIZLI-BASLANGIC.md). Paket dijital imzalı değildir, Windows
-SmartScreen uyarabilir; zip dosyasının SHA-256 özetini sürüm sayfasındaki değerle karşılaştırın.
+`<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad). Kurulum
+ayrıntısı ve sınırları: [Yapay zekâ araçları](belgeler/YAPAY-ZEKA-ARACLARI.md).
 
 ## Örnek
 
@@ -108,7 +117,7 @@ Offline personal data (PII) masking for Turkish documents, on Windows. It masks 
 names and addresses in Word, Excel, PowerPoint, PDF, UYAP (UDF), scanned images (OCR) and text **before** you share them with ChatGPT,
 Claude, Gemini or any other LLM. Rule-based: no AI model, no network, no telemetry. PDF and image redaction output is masked
 text with consistent numbered labels (`[KİŞİ#1]`, `[DAVACI#1]`). Masked output is not anonymous data, detection is not guaranteed, and the program alone does not provide compliance
-with KVKK (Turkish data protection law) or the GDPR. Always review the result. MIT licensed; interface in Turkish.
+with KVKK (Turkish data protection law) or the GDPR. Always review the result. Also ships as a **Claude Code plugin** (a hook that blocks reading the original file, plus a local `maskeli_oku` MCP tool that returns only masked text), an **Agent Skill**, and AGENTS.md rules for Codex, Cursor and other coding agents. MIT licensed; interface in Turkish.
 
 ## Daha fazlası
 

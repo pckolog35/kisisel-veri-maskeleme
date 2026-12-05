@@ -12,7 +12,14 @@
     "6698",
     "gizlilik",
     "yerel",
-    "ocr"
+    "ocr",
+    "kvkk",
+    "pii",
+    "pii-redaction",
+    "privacy",
+    "gdpr",
+    "mcp",
+    "offline"
   ],
   "icon": ".claude-plugin/icon.png",
   "network": {
