@@ -19,7 +19,7 @@
 - **Komut satırı.** `--help` kullanımı yazar; bilinmeyen seçenek pencere açmaz, 2 koduyla döner; `--surum` yazı tanıma
   kurulumu eksikse 1 koduyla döner.
 
-### Sürüm 0.28.1: ilk herkese açık sürüm (29.11.2026)
+### Sürüm 0.28.1 (29.11.2026)
 
 **Ne maskeler.** T.C. kimlik numarası, IBAN, kart, telefon, e-posta, ad-soyad, adres, doğum tarihi, plaka, pasaport,
 vergi kimlik numarası (vergi dairesi yazımıyla da), abone numarası, şifre ve API anahtarı, IP adresi ve kullanıcının eklediği terimler. Her maske numaralıdır
