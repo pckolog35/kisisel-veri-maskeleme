@@ -54,6 +54,14 @@ Açık kalanlar: soyadı gündelik sözcük olan ve bağlamsız geçen ad ("Sevg
 ön ad ("Vali Aydın …"), "-ia" ve "-eli" ile biten yabancı soyad. Fazla silinenlerin çoğu kişi adı taşıyan sokak ve
 mahalledir; bunlar adres olarak silinir.
 
+## Okunamayan taranmış sayfalar (30.11.2026)
+
+Gerçek belge sınamasında metin katmanı olmayan 84 sayfanın 39'u temiz kopyaya alınmadı. 16'sı yazısız fotoğraftır
+(saha, yapı). Yazı taşıyan 23 sayfanın 17'sinde Tesseract hiç harf bulamadı: başvuru dosyalarındaki fotoğraf, çizim ve
+çok düşük çözünürlüklü (110-150 dpi) tarama sayfaları. Kalan 6 sayfa az yazılı çizim ve tablodur. Bu sayfalar için okuma
+eşiği gevşetilmedi: okunmayan yazı temiz sayılmaz. Yazılı sayfa düşük çözünürlükle taranmışsa daha yüksek
+çözünürlükle yeniden taratmak denenebilir; fotoğraf ve çizim sayfası bu yolla da temiz kopyaya girmez.
+
 ## Ad ve adres kör ölçümü (24.11.2026)
 
 Kuralları görmeden yazılmış, bilerek zorlaştırılmış 200 uydurma metin (140 kişisel veri içeren, 60 tuzak; 322 ad ve adres). Her

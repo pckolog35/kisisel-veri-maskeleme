@@ -1,0 +1,33 @@
+{
+  "description": "Kişisel Veri Maskeleme: belge uzantılı dosyanın içeriğini okuyan kabuk komutunu ve @ ile anılan belgeyi durdurur. Kanca çalışamazsa (Python yoksa) araç çağrısı yine durur.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/eklenti/baslat.sh\" kanca",
+            "commandWindows": "python -I \"%PLUGIN_ROOT%\\eklenti\\kanca.py\"",
+            "timeout": 30,
+            "onFailure": "block",
+            "statusMessage": "Kişisel Veri Maskeleme: komut denetleniyor"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/eklenti/baslat.sh\" kanca",
+            "commandWindows": "python -I \"%PLUGIN_ROOT%\\eklenti\\kanca.py\"",
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

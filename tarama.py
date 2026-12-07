@@ -77,7 +77,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.28.3"
+SURUM = "0.29.0"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
@@ -4032,8 +4032,10 @@ if __name__ == "__main__":
             gecici_artiklari_temizle()
     except OSError:
         pass
-    if sys.platform == "win32" and sys.stdout:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if sys.platform == "win32":
+        for akis in (sys.stdout, sys.stderr):                # hata iletisi de UTF-8: Türkçe harf bozuk basılmasın
+            if akis:
+                akis.reconfigure(encoding="utf-8", errors="replace")
     from belge import kurulum_eksigi
     eksik = kurulum_eksigi()
     if arg[:1] in (["--help"], ["-h"], ["--yardim"], ["--yardım"], ["/?"]):

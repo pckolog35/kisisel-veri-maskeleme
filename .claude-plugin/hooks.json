@@ -1,0 +1,21 @@
+{
+  "description": "Belge uzantılı asıl dosyanın Read, Bash ya da PowerShell ile sohbete okunmasını durdurur ve maskeli_oku aracına yönlendirir; @ ile anılan belgeyi içeren iletiyi gönderilmeden durdurur. Oturum açılışında maskeleme paketleri kurulu değilse eklentinin kendi klasörüne kurar. Python yoksa belge yine açılmaz.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [{"type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/eklenti/baslat.sh\" kur", "timeout": 60}]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Bash|PowerShell",
+        "hooks": [{"type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/eklenti/baslat.sh\" kanca", "timeout": 10}]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{"type": "command", "shell": "bash", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/eklenti/baslat.sh\" kanca", "timeout": 10}]
+      }
+    ]
+  }
+}

@@ -31,17 +31,35 @@ maskelemeniz gerekmez: ajana dosyanın **yolunu** yazarsınız, ajan belgeyi bu 
 |---|---|---|
 | **Claude Code** | Bu depo eklenti olarak | Kanca, asıl belgenin Read ya da kabuk komutuyla okunmasını **durdurur**; `maskeli_oku` aracı yalnız maskeli metni verir; skill Claude'a önce maskelemesini söyler |
 | **Claude Desktop** | `maskeli_oku` yerel MCP sunucusu | Belgeyi bu bilgisayarda maskeler, Claude'a yalnız maskeli metni verir |
-| **Codex, Cursor, Gemini CLI, GitHub Copilot** | `ajan/AGENTS.md` kuralı ve `maskeli_oku` MCP sunucusu | Kural ajana önce maskeletmesini söyler, araç maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; bu ajanlarda sınanmadı |
+| **Gemini CLI** | Bu depo uzantı olarak | İlke kuralları belge uzantılı dosyanın okunmasını **reddeder**, belge adı geçen kabuk komutunu size sorar; `maskeli_oku` aracı yalnız maskeli metni verir. Gerçek kurulumla sınanmadı |
+| **Codex** | Bu depo eklenti olarak | Kanca, belge okuyan kabuk komutunu **durdurur** (Python yoksa da durur); `maskeli_oku` aracı yalnız maskeli metni verir. Gerçek kurulumla sınanmadı |
+| **Cursor** | Bu depo eklenti olarak ya da elle | Kural Cursor'a önce maskeletmesini söyler, `maskeli_oku` aracı maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; sınanmadı |
+| **GitHub Copilot** | `ajan/AGENTS.md` kuralı ve `maskeli_oku` MCP sunucusu | Kural ajana önce maskeletmesini söyler, araç maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; sınanmadı |
 
-Claude Code eklentisi (Python 3.10 ve `pip install -r requirements.txt` gerekir):
+Claude Code eklentisi (bilgisayarda Python 3.10 ya da üstü bulunmalıdır; paketleri eklenti kendisi kurar):
 
 ```
 /plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
 /plugin install kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 
-`<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad). Kurulum
+`<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad). İlk
+oturum açılışında eklenti maskeleme paketlerini PyPI'dan kendi klasörüne kurar (birkaç dakika); bu sürede belgeler
+açılmaz. Python bulunamazsa da belge açılmaz, kurulum iletisi gösterilir. Kurulum
 ayrıntısı ve sınırları: [Yapay zekâ araçları](belgeler/YAPAY-ZEKA-ARACLARI.md).
+
+Gemini CLI uzantısı (bilgisayarda `git` ve Python 3.10 ya da üstü bulunmalıdır):
+
+```
+gemini extensions install https://github.com/<depo-sahibi>/kisisel-veri-maskeleme
+```
+
+Codex eklentisi (Python 3.10 ya da üstü bulunmalıdır):
+
+```
+codex plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
+codex plugin add kisisel-veri-maskeleme@kisisel-veri-maskeleme
+```
 
 ## Örnek
 

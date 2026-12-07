@@ -1,0 +1,28 @@
+{
+  "name": "kisisel-veri-maskeleme",
+  "version": "0.29.0",
+  "description": "Belgeyi bu bilgisayarda maskeler; Codex'e asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir.",
+  "keywords": [
+    "kişisel veri",
+    "maskeleme",
+    "6698",
+    "gizlilik",
+    "yerel",
+    "ocr",
+    "kvkk",
+    "pii",
+    "pii-redaction",
+    "privacy",
+    "gdpr",
+    "mcp",
+    "offline"
+  ],
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "hooks": "./.codex-plugin/hooks.json",
+  "interface": {
+    "displayName": "Kişisel Veri Maskeleme",
+    "developerName": "Kişisel Veri Maskeleme",
+    "shortDescription": "Belgeyi bu bilgisayarda maskeler, yalnız maskeli metni verir.",
+    "category": "Productivity"
+  }
+}

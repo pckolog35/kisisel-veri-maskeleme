@@ -1,0 +1,18 @@
+# Kişisel Veri Maskeleme: Gemini CLI ilke kuralları.
+# Belge uzantılı dosyanın asıl hâli okunmaz; içerik maskeli_oku aracıyla, bu bilgisayarda maskelenerek okunur.
+# Kurallar Gemini CLI'nin kendi ilke motorunda çalışır: Python kurulu olmasa da geçerlidir.
+# Uzantı listesi eklenti/kanca.py içindeki UZANTILAR ile aynıdır (sınama denetler).
+
+[[rule]]
+toolName = ["read_file", "read_many_files"]
+argsPattern = '(?i)\.(?:pdf|docx|doc|docm|xlsx|xlsm|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg)"'
+decision = "deny"
+priority = 900
+denyMessage = "Kişisel Veri Maskeleme: bu belgenin asıl hâli sohbete okunmaz. İçeriği gerekiyorsa maskeli_oku aracını dosya yoluyla çağır; araç belgeyi bu bilgisayarda maskeler ve yalnız maskeli metni verir. Araç metin vermezse belgeyi başka yoldan okuma, sebebi kullanıcıya bildir."
+
+# Kabuk komutunda belge adı geçiyorsa komut kullanıcıya sorulur (etkileşimsiz kipte reddedilir).
+[[rule]]
+toolName = "run_shell_command"
+argsPattern = '(?i)\x00"command":"[^\x00]*\.(?:pdf|docx|doc|docm|xlsx|xlsm|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg)(?:[^a-z0-9_]|$)'
+decision = "ask_user"
+priority = 900

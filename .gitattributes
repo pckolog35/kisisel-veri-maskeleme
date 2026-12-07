@@ -1,0 +1,2 @@
+# Kanca başlatıcısı bash ile çalışır: Windows'ta CRLF'ye çevrilirse çalışmaz, kanca açık kalırdı
+*.sh text eol=lf

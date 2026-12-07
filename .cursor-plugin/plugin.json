@@ -1,0 +1,27 @@
+{
+  "name": "kisisel-veri-maskeleme",
+  "displayName": "Kişisel Veri Maskeleme",
+  "version": "0.29.0",
+  "description": "Belgeyi bu bilgisayarda maskeler; Cursor'a asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir.",
+  "author": {
+    "name": "Kişisel Veri Maskeleme"
+  },
+  "license": "MIT",
+  "keywords": [
+    "kişisel veri",
+    "maskeleme",
+    "6698",
+    "gizlilik",
+    "yerel",
+    "ocr",
+    "kvkk",
+    "pii",
+    "pii-redaction",
+    "privacy",
+    "gdpr",
+    "mcp",
+    "offline"
+  ],
+  "rules": "./rules/",
+  "mcpServers": "./.cursor-plugin/mcp.json"
+}

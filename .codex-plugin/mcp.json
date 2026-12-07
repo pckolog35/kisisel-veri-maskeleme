@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "maskeleme": {
+      "command": "python",
+      "args": ["eklenti/sunucu.py"],
+      "cwd": "."
+    }
+  }
+}

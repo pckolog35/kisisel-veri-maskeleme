@@ -23,7 +23,7 @@ varsa yolu yazarken bu ad da araca gider; önce dosyanın adını değiştirin.
 
 ## Yerel ajan bağlantısı
 
-1. Programı indirin ([hızlı başlangıç](HIZLI-BASLANGIC.md)) ya da depoyu klonlayıp `pip install -r requirements.txt` çalıştırın.
+1. Programı indirin ([hızlı başlangıç](HIZLI-BASLANGIC.md)) ya da depoyu klonlayın. Claude Code ve Gemini CLI kullanıyorsanız bu adımlar yerine aşağıdaki eklentiyi kurun.
 2. Projenizde `ham` ve `maskeli` klasörlerini açın; asıl belgeleri `ham` klasörüne koyun.
 3. Kuralı ajanınıza verin. İkisinden biri yeter:
    - `ajan/AGENTS.md` metnini projenizin kural dosyasına ekleyin.
@@ -47,7 +47,7 @@ Depo aynı zamanda bir Claude Code eklentisidir. Kurulunca üç parça birlikte 
 | Kanca (`eklenti/kanca.py`) | Belge uzantılı dosyanın Read ile ya da kabuk komutuyla okunmasını durdurur, `maskeli_oku` aracına yönlendirir |
 | Beceri (`skills/kisisel-veri-maskeleme`) | Claude'a belgeyi önce maskelemesini söyler |
 
-Kurulum (Python 3.10 ve `pip install -r requirements.txt` gerekir):
+Kurulum:
 
 ```
 /plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
@@ -55,6 +55,26 @@ Kurulum (Python 3.10 ve `pip install -r requirements.txt` gerekir):
 ```
 
 `<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad).
+
+Bilgisayarda Python 3.10 ya da üstü bulunmalıdır (Windows'ta python.org sürümü; Microsoft Store kısayolu Python sayılmaz).
+Gereken paketleri eklenti kendisi kurar:
+
+| Durum | Ne olur |
+|---|---|
+| İlk oturum açılışı | Maskeleme paketleri (pypdfium2, Pillow, numpy, OpenCV, openpyxl, python-docx, lxml, onnxruntime) PyPI'dan indirilir, yalnız eklentinin veri klasöründeki ayrı bir Python ortamına kurulur. Arka planda birkaç dakika sürer, oturumu bekletmez |
+| Kurulum sürerken | Kanca belgeyi yine durdurur; `maskeli_oku` "kurulum tamamlanmadı" der. Bitince araç yeniden çağrılır, yeniden başlatma gerekmez |
+| Paketler zaten kuruluysa | Hiçbir şey indirilmez |
+| Python bulunamazsa | Belge yine açılmaz; kanca ve oturum iletisi Python kurmayı söyler |
+| Kurulum başarısızsa | Sonraki oturumda yeniden denenir; ayrıntı veri klasöründeki `kurulum.log` dosyasındadır |
+
+Otomatik kurulumu istemiyorsanız `KISISEL_VERI_MASKELEME_KURULUM=0` tanımlayıp `pip install -r requirements.txt`
+komutunu kendiniz çalıştırın. Masaüstü paketini indirdiyseniz paketteki Python'u gösterebilirsiniz; o zaman hiçbir şey
+indirilmez: `KISISEL_VERI_MASKELEME_PYTHON=C:\KVKK\program\python\python.exe`. Maskelemenin kendisi hiçbir aşamada ağ
+bağlantısı açmaz; ağ yalnız ilk kurulumda paket indirmek için kullanılır.
+
+Kanca Git Bash ile çalışır (Git for Windows; Claude Code da onu kullanır). Taranmış belge ve fotoğraf okumak için
+Tesseract programı da gerekir; bilgisayarda yoksa bu belgeler "okunamadı" sayılır ve metin verilmez. Taranmış belgeyle
+çalışacaksanız masaüstü paketini kullanın ya da `KISISEL_VERI_MASKELEME_PYTHON` ile paketteki Python'u gösterin.
 
 Bilinen sınırlar:
 
@@ -64,6 +84,71 @@ Bilinen sınırlar:
 - Kanca bilinen okuma yollarını durdurur; her kabuk komutunu çözümleyemez. Kesin ayrım için asıl belgeler ayrı klasörde
   tutulur ve o klasör izin ayarından okumaya kapatılır.
 - Ek uzantı korumak için `KISISEL_VERI_MASKELEME_UZANTI=".txt;.md"` tanımlanabilir.
+
+## Gemini CLI uzantısı
+
+Depo aynı zamanda bir Gemini CLI uzantısıdır. Tek komutla kurulur (bilgisayarda `git` bulunmalıdır):
+
+```
+gemini extensions install https://github.com/<depo-sahibi>/kisisel-veri-maskeleme
+```
+
+| Parça | Ne yapar |
+|---|---|
+| `maskeli_oku` aracı (`gemini-extension.json`) | Belgeyi bu bilgisayarda maskeler, Gemini'ye yalnız maskeli metni verir |
+| İlke kuralları (`policies/`) | Belge uzantılı dosyanın `read_file` ve `read_many_files` ile okunmasını reddeder; belge adı geçen kabuk komutunu size sorar |
+| Bağlam dosyası (`GEMINI.md`) | Gemini'ye belgeyi önce maskelemesini söyler |
+
+İlke kuralları Gemini CLI'nin kendi ilke motorunda çalışır; Python kurulu olmasa da belge açılmaz. `maskeli_oku` aracı
+için Python 3.10 ya da üstü gerekir ve `python` komutuyla çalışmalıdır. Paketler aracın ilk açılışında kendiliğinden
+kurulur (Claude Code eklentisindeki tabloyla aynı); kurulum bitene kadar araç "kurulum tamamlanmadı" der.
+
+Bilinen sınırlar:
+
+- Uzantı kural dosyalarıyla ve kaynak kod okunarak hazırlanmıştır; Gemini CLI üzerinde gerçek kurulumla sınanmamıştır.
+- Kabuk komutu reddedilmez, size sorulur: onaylarsanız komut belgeyi okuyabilir. Kendi ayarınızdaki bir izin kuralı
+  uzantının kuralından önce gelir.
+- Arama araçları (`grep_search`) metin biçimli belgelerin (CSV, e-posta) içinden satır getirebilir. Kesin ayrım için
+  asıl belgeleri ayrı klasörde tutun ve `.geminiignore` dosyasına yazın.
+- `@belge.pdf` anmasının ilke kuralından geçip geçmediği sınanmamıştır; belgeyi `@` ile anmayın, yolunu yazın.
+
+## Codex eklentisi
+
+Depo aynı zamanda bir Codex (OpenAI) eklentisidir. İki komutla kurulur:
+
+```
+codex plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
+codex plugin add kisisel-veri-maskeleme@kisisel-veri-maskeleme
+```
+
+| Parça | Ne yapar |
+|---|---|
+| Kanca (`.codex-plugin/hooks.json`) | Belge uzantılı dosyanın içeriğini okuyan kabuk komutunu ve `@` ile anılan belgeyi durdurur |
+| `maskeli_oku` aracı (`.codex-plugin/mcp.json`) | Belgeyi bu bilgisayarda maskeler, Codex'e yalnız maskeli metni verir |
+
+Kanca "çalışamazsa durdur" ayarıyla yazılmıştır (`onFailure: block`): Python bulunamazsa ya da kanca bozulursa kabuk
+komutu çalışmaz, kapı açık kalmaz. Bunun bedeli, Python kurulana kadar Codex'in hiçbir kabuk komutu çalıştıramamasıdır.
+Windows'ta kanca `python` komutuyla, macOS ve Linux'ta `bash` ile başlar. Codex eklenti kancalarını ilk kullanımda
+size onaylatır; onaylamazsanız kanca çalışmaz.
+
+Bilinen sınırlar:
+
+- Eklenti Codex'in açık kaynak kodu okunarak hazırlanmıştır; Codex üzerinde gerçek kurulumla sınanmamıştır. Windows
+  kanca satırı `cmd.exe` ile ayrıca denenmiştir.
+- `onFailure` ayarını tanımayan eski Codex sürümünde kanca çalışamazsa komut durmaz. Codex'i güncel tutun.
+- Codex dosyayı kabuk komutuyla okur; kanca yalnız kabuk aracını denetler. Görsel açma gibi başka araçlar kancadan
+  geçmez.
+
+## Cursor eklentisi
+
+Depoda Cursor eklenti bildirimi (`.cursor-plugin/plugin.json`), bir kural (`rules/kisisel-veri-maskeleme.mdc`) ve
+`maskeli_oku` aracının tanımı (`.cursor-plugin/mcp.json`) bulunur. Cursor'da **kanca yoktur**: kural Cursor'a belgeyi
+önce maskelemesini söyler, ama asıl belgenin okunmasını durdurmaz.
+
+Bu paket Cursor'un kendi eklenti deposundaki şema ve örneklere göre yazılmıştır ve Cursor üzerinde sınanmamıştır.
+Cursor'un belge okumayı durduran kancalarının biçimi resmî kaynaktan doğrulanamadığı için kanca eklenmemiştir. Eklenti
+pazar yeri dışından kurulamıyorsa aşağıdaki "Öteki kod ajanları" bölümündeki elle kurulum kullanılır; o yol
+doğrulanmış olandır. Kesin ayrım için asıl belgeleri ayrı klasörde tutun ve `.cursorignore` dosyasına yazın.
 
 ## Claude Desktop
 
@@ -76,16 +161,26 @@ dosyasına şu bölüm yazılır (yol programın klasörüdür), uygulama yenide
 
 Sonra sohbette belgenin yolunu yazıp "maskeli_oku ile oku" denir. Sohbete eklenen dosya bu araçtan geçmez.
 
+Bu ve aşağıdaki örneklerde iki yol vardır:
+
+| Elinizdeki | `command` | `args` |
+|---|---|---|
+| Masaüstü paketi (Python gerekmez, taranmış belge de okunur) | `C:\KVKK\program\python\python.exe` | `C:\KVKK\program\eklenti\sunucu.py` |
+| Klonlanmış depo ve bilgisayardaki Python | `python` | `C:\KVKK\eklenti\sunucu.py` |
+
+İkinci yolda `pip install` gerekmez: araç ilk açılışta maskeleme paketlerini kendi klasörüne
+(`~/.kisisel-veri-maskeleme`) kurar; kurulum bitene kadar "kurulum tamamlanmadı" der. İstemiyorsanız
+`KISISEL_VERI_MASKELEME_KURULUM=0` tanımlayıp paketleri kendiniz kurun.
+
 ## Öteki kod ajanları
 
-Bu ajanlarda kanca yoktur; koruma kural metnine ve sizin dosya izni ayarınıza dayanır (yukarıda 4. adım). Kural için
+Codex ve Cursor için yukarıdaki eklentiler kullanılamıyorsa ya da GitHub Copilot kullanılıyorsa kurulum elle yapılır; koruma kural metnine ve sizin dosya izni ayarınıza dayanır (yukarıda 4. adım). Kural için
 `ajan/AGENTS.md` metni, araç için `maskeli_oku` yerel sunucusu kullanılır. Örneklerdeki `C:\KVKK` programın klasörüdür.
 
 | Ajan | Kural metni nereye | `maskeli_oku` aracı nereye |
 |---|---|---|
 | Codex (OpenAI) | Proje kökündeki `AGENTS.md` | `~/.codex/config.toml` ya da projede `.codex/config.toml` |
 | Cursor | Proje kökündeki `AGENTS.md` | Projede `.cursor/mcp.json` ya da `~/.cursor/mcp.json` |
-| Gemini CLI | Proje kökündeki `GEMINI.md` | Projede `.gemini/settings.json` ya da `~/.gemini/settings.json` |
 | GitHub Copilot (VS Code) | Proje kökündeki `AGENTS.md` ya da `.github/copilot-instructions.md` | Projede `.vscode/mcp.json` |
 
 Codex (`config.toml`):
@@ -96,7 +191,7 @@ command = "python"
 args = ['C:\KVKK\eklenti\sunucu.py']
 ```
 
-Cursor ve Gemini CLI (`mcp.json`, `settings.json`):
+Cursor (`mcp.json`):
 
 ```json
 {"mcpServers": {"maskeleme": {"command": "python", "args": ["C:\\KVKK\\eklenti\\sunucu.py"]}}}
@@ -109,7 +204,7 @@ GitHub Copilot (`.vscode/mcp.json`; üst anahtar `servers`):
 ```
 
 Ayar dosyalarının yeri ve biçimi araçların kendi belgelerinden alınmıştır, araç sürümüyle değişebilir. `maskeli_oku`
-aracı Claude Code ve Claude Desktop ile sınanmıştır; öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
+aracı Claude Code ve Claude Desktop ile sınanmıştır; Gemini CLI ve öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
 masaüstü programında maskeleyip ajana yalnız `maskeli` klasörünü açın.
 
 ## Komutlar

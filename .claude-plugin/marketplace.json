@@ -8,7 +8,7 @@
     {
       "name": "kisisel-veri-maskeleme",
       "source": "./",
-      "description": "Belgeyi bu bilgisayarda maskeler; yapay zekâ aracına asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir. Ağ bağlantısı açmaz."
+      "description": "Belgeyi bu bilgisayarda maskeler; yapay zekâ aracına asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir. Maskeleme ağ bağlantısı açmaz; ilk açılışta gereken Python paketleri PyPI'dan eklentinin kendi klasörüne kurulur."
     }
   ]
 }

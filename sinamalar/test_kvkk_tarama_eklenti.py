@@ -207,11 +207,287 @@ def test_eklenti_bildirimleri(tmp_path):
     e = json.loads((tmp_path / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     pz = json.loads((tmp_path / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     assert e["version"] == m.SURUM and e["name"] == pz["plugins"][0]["name"] and pz["plugins"][0]["source"] == "./"
-    assert e["network"] == {"hosts": []}
+    assert e["network"] == {"hosts": ["pypi.org", "files.pythonhosted.org"]}     # yalnız ilk kurulumun pip adresleri
     depo = PROG / "depo"
     if depo.is_dir():                                  # geliştirme düzeni; açık depoda dosyalar kökte
-        kancalar = json.loads((depo / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        # kökte hooks/hooks.json YOK: o yolu Gemini CLI de okur, Claude Code olaylarını tanımaz ve her açılışta uyarır
+        assert not (depo / "hooks").exists() and e["hooks"] == "./.claude-plugin/hooks.json"
+        kancalar = json.loads((depo / ".claude-plugin" / "hooks.json").read_text(encoding="utf-8"))
         mcp = json.loads((depo / ".mcp.json").read_text(encoding="utf-8"))
-        assert kancalar["hooks"]["PreToolUse"][0]["hooks"][0]["args"][-1] == "${CLAUDE_PLUGIN_ROOT}/eklenti/kanca.py"
+        for olay, kip in (("SessionStart", "kur"), ("PreToolUse", "kanca"), ("UserPromptSubmit", "kanca")):
+            k = kancalar["hooks"][olay][0]["hooks"][0]
+            assert k["shell"] == "bash" and k["command"] == f'bash "${{CLAUDE_PLUGIN_ROOT}}/eklenti/baslat.sh" {kip}'
         assert mcp["mcpServers"]["maskeleme"]["args"] == ["${CLAUDE_PLUGIN_ROOT}/eklenti/sunucu.py"]
         assert (depo / ".claude-plugin" / "icon.png").is_file()
+        assert "*.sh text eol=lf" in (depo / ".gitattributes").read_text(encoding="utf-8")
+    g = json.loads((tmp_path / "gemini-extension.json").read_text(encoding="utf-8"))
+    assert g["version"] == m.SURUM and g["name"] == e["name"] and g["contextFileName"] == "GEMINI.md"
+    assert g["mcpServers"]["maskeleme"] == {"command": "python", "args": ["${extensionPath}/eklenti/sunucu.py"]}
+    cx = json.loads((tmp_path / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert cx["version"] == m.SURUM and cx["name"] == e["name"]
+    assert cx["hooks"] == "./.codex-plugin/hooks.json" and cx["mcpServers"] == "./.codex-plugin/mcp.json"
+    cr = json.loads((tmp_path / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    crp = json.loads((tmp_path / ".cursor-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert cr["version"] == m.SURUM and cr["name"] == e["name"] == crp["plugins"][0]["name"]
+    # Cursor şeması bilinmeyen üst alanı reddeder (additionalProperties: false)
+    assert set(cr) <= {"name", "displayName", "description", "version", "author", "license", "keywords", "rules",
+                       "mcpServers", "hooks", "logo", "homepage", "repository", "category", "tags"}
+    assert cr["rules"] == "./rules/" and cr["mcpServers"] == "./.cursor-plugin/mcp.json"
+
+
+def _depo_dosyasi(*parca):
+    for kok in (PROG / "depo", PROG):                  # geliştirme düzeni / açık depo
+        if (kok.joinpath(*parca)).is_file():
+            return kok.joinpath(*parca)
+    pytest.skip("dosya yok: " + "/".join(parca))
+
+
+def test_codex_kancalari_kapali_kalir():
+    """Codex kancası çalışamazsa (Python yok, betik bozuk) araç çağrısı durur: her kancada onFailure block bulunur.
+    Windows'ta Codex kancayı cmd.exe ile çalıştırır; bash satırı orada geçmez, ayrı komut verilir."""
+    d = json.loads(_depo_dosyasi(".codex-plugin", "hooks.json").read_text(encoding="utf-8"))
+    assert set(d) <= {"description", "hooks"}              # Codex bilinmeyen üst alanı reddeder
+    assert set(d["hooks"]) == {"PreToolUse", "UserPromptSubmit"}
+    assert d["hooks"]["PreToolUse"][0]["matcher"] == "Bash"
+    for olay in d["hooks"].values():
+        for k in olay[0]["hooks"]:
+            assert k["type"] == "command" and k["onFailure"] == "block"
+            assert k["command"] == 'bash "${PLUGIN_ROOT}/eklenti/baslat.sh" kanca'
+            assert k["commandWindows"] == 'python -I "%PLUGIN_ROOT%\\eklenti\\kanca.py"'
+    # Codex yerel araç dosyasında değişken açmaz; göreli cwd eklenti köküne çözülür
+    mcp = json.loads(_depo_dosyasi(".codex-plugin", "mcp.json").read_text(encoding="utf-8"))
+    assert mcp["mcpServers"]["maskeleme"] == {"command": "python", "args": ["eklenti/sunucu.py"], "cwd": "."}
+
+
+def test_codex_kanca_girdisi_kancada_durur():
+    """Codex kabuk aracını kancaya Bash adıyla ve {"command": ...} girdisiyle verir; kanca aynı kararı üretir."""
+    metin, kod = kanca.karar({"hook_event_name": "PreToolUse", "tool_name": "Bash", "turn_id": "t1",
+                              "tool_input": {"command": "cat ham/dilekce.pdf"}})
+    assert kod == 0 and json.loads(metin)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert kanca.karar({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                        "tool_input": {"command": "ls ham"}}) == (None, 0)
+    assert kanca.karar({"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "tool_input": {}}) == (None, 0)
+
+
+def test_cursor_kurali_ve_araci():
+    kural = _depo_dosyasi("rules", "kisisel-veri-maskeleme.mdc").read_text(encoding="utf-8")
+    assert kural.startswith("---\n") and "alwaysApply: true" in kural.split("---")[1] and "maskeli_oku" in kural
+    mcp = json.loads(_depo_dosyasi(".cursor-plugin", "mcp.json").read_text(encoding="utf-8"))
+    assert mcp["mcpServers"]["maskeleme"]["args"] == ["${CURSOR_PLUGIN_ROOT}/eklenti/sunucu.py"]
+
+
+def _gemini_kurallari():
+    import tomllib
+    for kok in (PROG / "depo", PROG):                  # geliştirme düzeni / açık depo
+        yol = kok / "policies" / "kisisel-veri-maskeleme.toml"
+        if yol.is_file():
+            assert (kok / "GEMINI.md").is_file()
+            return tomllib.loads(yol.read_text(encoding="utf-8"))["rule"]
+    pytest.skip("Gemini ilke dosyası yok")
+
+
+def test_gemini_ilkesi_kancayla_ayni_uzantilari_korur():
+    """Gemini CLI'de kapıyı ilke motoru tutar (Python gerekmez): uzantı listesi kancadakiyle aynı olmalı."""
+    import re
+    okuma, kabuk = _gemini_kurallari()
+    assert okuma["toolName"] == ["read_file", "read_many_files"] and okuma["decision"] == "deny"
+    assert kabuk["toolName"] == "run_shell_command" and kabuk["decision"] == "ask_user"
+    for kural in (okuma, kabuk):
+        uz = {"." + u for u in re.search(r"\(\?:([a-z0-9|]+)\)", kural["argsPattern"]).group(1).split("|")}
+        assert uz == kanca.UZANTILAR
+        assert "(?=" not in kural["argsPattern"] and "(?!" not in kural["argsPattern"]      # RE2: ileri bakış yok
+
+
+@pytest.mark.parametrize("arac,girdi,durur", [
+    ("okuma", {"file_path": "C:\\ham\\Dilekce.PDF"}, True),
+    ("okuma", {"include": ["ham/*.docx"]}, True),
+    ("okuma", {"file_path": "src/ana.py"}, False),
+    ("kabuk", {"command": "cat ham/a.pdf"}, True),
+    ("kabuk", {"command": "type b.xlsx | more"}, True),
+    ("kabuk", {"command": "ls src/pdfium"}, False),
+])
+def test_gemini_ilkesi_ornekler(arac, girdi, durur):
+    """Kural, Gemini'nin argümanları çevirdiği biçimde sınanır: üst düzey her argümanın başında \\x00 bulunur."""
+    import re
+    okuma, kabuk = _gemini_kurallari()
+    metin = "{" + ",".join("\x00" + json.dumps(k) + ":" + json.dumps(v, separators=(",", ":"))
+                           for k, v in girdi.items()) + "}"
+    assert bool(re.search((okuma if arac == "okuma" else kabuk)["argsPattern"], metin)) is durur
+
+
+# ================================================================== başlatıcı ve ilk kurulum
+import shutil  # noqa: E402
+
+import kur  # noqa: E402
+
+
+def _bash():
+    for aday in (shutil.which("bash"), r"C:\Program Files\Git\bin\bash.exe"):
+        if aday and Path(aday).is_file():
+            return aday
+    pytest.skip("bash yok")
+
+
+def _baslat(kip: str, girdi: dict, tmp_path, python=None):
+    """baslat.sh'i Claude Code gibi çalıştırır. python=None: yol yalnız bash araçlarını içerir, Python yoktur."""
+    bash = _bash()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("KISISEL_VERI_MASKELEME", "PYTHON"))}
+    env["CLAUDE_PLUGIN_DATA"] = str(tmp_path / "veri")
+    araclar = Path(bash).resolve().parents[1] / "usr" / "bin"
+    env["PATH"] = str(araclar) if araclar.is_dir() else "/usr/bin:/bin"
+    if python:
+        env["KISISEL_VERI_MASKELEME_PYTHON"] = python
+    p = subprocess.run([bash, str(PROG / "eklenti" / "baslat.sh"), kip], input=json.dumps(girdi).encode(),
+                       capture_output=True, env=env, timeout=60)
+    return (json.loads(p.stdout) if p.stdout.strip() else None), p.returncode
+
+
+def test_baslatici_lf_satir_sonu():
+    """CRLF'li bash betiği çalışmaz ve kanca açık kalırdı."""
+    assert b"\r\n" not in (PROG / "eklenti" / "baslat.sh").read_bytes()
+
+
+@pytest.mark.parametrize("girdi, ret", [
+    ({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": r"C:\B\dilekce.pdf"}}, True),
+    ({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "cat 'a b/liste.XLSX'"}}, True),
+    ({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": r"C:\B\not.txt"}}, False),
+    ({"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": r"C:\B\a.pdf"}}, False),
+    ({"hook_event_name": "UserPromptSubmit", "prompt": "şunu özetle @belgeler/karar.docx"}, True),
+    ({"hook_event_name": "UserPromptSubmit", "prompt": "a@b.com adresine yaz"}, False),
+])
+def test_python_yokken_belge_acilmaz(girdi, ret, tmp_path):
+    """Python bulunamazsa kapı açık kalmaz: belge uzantılı okuma ve @ anması bash içinde durdurulur."""
+    cikti, kod = _baslat("kanca", girdi, tmp_path)
+    assert kod == 0
+    if not ret:
+        assert cikti is None
+    elif girdi["hook_event_name"] == "UserPromptSubmit":
+        assert cikti["decision"] == "block" and "Python" in cikti["reason"]
+    else:
+        h = cikti["hookSpecificOutput"]
+        assert h["permissionDecision"] == "deny" and "python.org" in h["permissionDecisionReason"]
+
+
+def test_python_yokken_oturum_iletisi(tmp_path):
+    cikti, kod = _baslat("kur", {"hook_event_name": "SessionStart"}, tmp_path)
+    assert kod == 0 and "Python 3.10" in cikti["systemMessage"]
+
+
+def test_python_varken_kanca_calisir(tmp_path):
+    girdi = {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": r"C:\B\dilekce.pdf"}}
+    cikti, kod = _baslat("kanca", girdi, tmp_path, python=sys.executable)
+    assert kod == 0 and _ret_mi(cikti) and "maskeli_oku" in cikti["hookSpecificOutput"]["permissionDecisionReason"]
+    girdi["tool_input"]["file_path"] = r"C:\B\not.txt"
+    assert _baslat("kanca", girdi, tmp_path, python=sys.executable)[0] is None
+
+
+def test_gereksinimler_calisma_bolumu():
+    """İlk kurulum yalnız motorun paketlerini kurar; sınama paketleri kurulmaz."""
+    g = kur.gereksinimler()
+    adlar = {s.split(">")[0].split("<")[0].split("=")[0].strip().lower() for s in g}
+    assert {"pypdfium2", "pillow", "numpy", "opencv-python-headless", "openpyxl", "python-docx", "lxml",
+            "onnxruntime"} == adlar
+    assert len(kur.MODULLER) == len(adlar)
+
+
+@pytest.fixture
+def kur_ortami(tmp_path, monkeypatch):
+    v = tmp_path / "veri"
+    for ad, deger in (("VERI", v), ("ORTAM", v / "ortam"), ("DURUM", v / "durum.json"), ("GUNLUK", v / "kurulum.log"),
+                      ("KILIT", v / "kurulum.kilit")):
+        monkeypatch.setattr(kur, ad, deger)
+    monkeypatch.delenv("KISISEL_VERI_MASKELEME_KURULUM", raising=False)
+    monkeypatch.delenv("KISISEL_VERI_MASKELEME_PYTHON", raising=False)
+    baslatilan = []
+    monkeypatch.setattr(kur, "arka_plan_baslat", lambda: (v.mkdir(parents=True, exist_ok=True),
+                                                         kur.KILIT.write_text("1"), baslatilan.append(1)))
+    return v, baslatilan
+
+
+def _ileti(capsys) -> str:
+    out = capsys.readouterr().out.strip()
+    return json.loads(out)["systemMessage"] if out else ""
+
+
+def test_kurulu_python_varsa_sessiz(kur_ortami, capsys):
+    """Bu sınamayı koşan Python motor paketlerini taşır: kurulum başlamaz, yorumlayıcı kaydedilir."""
+    v, baslatilan = kur_ortami
+    assert kur.oturum_acilisi() == 0 and _ileti(capsys) == "" and not baslatilan
+    assert Path(kur.calisma_python()).resolve() == Path(sys.executable).resolve()
+
+
+def test_paket_yoksa_kurulum_baslar_ve_tekrarlanmaz(kur_ortami, capsys, monkeypatch):
+    v, baslatilan = kur_ortami
+    monkeypatch.setattr(kur, "paketler_var_mi", lambda p: False)
+    kur.oturum_acilisi()
+    assert "ilk kurulum başladı" in _ileti(capsys) and baslatilan == [1]
+    kur.oturum_acilisi()                                  # kurulum sürerken ikinci oturum yeniden başlatmaz
+    assert "sürüyor" in _ileti(capsys) and baslatilan == [1]
+
+
+def test_kurulum_kapali_ve_onceki_hata(kur_ortami, capsys, monkeypatch):
+    v, baslatilan = kur_ortami
+    monkeypatch.setattr(kur, "paketler_var_mi", lambda p: False)
+    monkeypatch.setenv("KISISEL_VERI_MASKELEME_KURULUM", "0")
+    kur.oturum_acilisi()
+    assert "kapalı" in _ileti(capsys) and not baslatilan
+    monkeypatch.delenv("KISISEL_VERI_MASKELEME_KURULUM")
+    v.mkdir(parents=True, exist_ok=True)
+    kur.DURUM.write_text(json.dumps({"hata": "CalledProcessError", "ozet": kur.gereksinim_ozeti()}), encoding="utf-8")
+    kur.oturum_acilisi()
+    assert "başarısız" in _ileti(capsys) and baslatilan == [1]
+
+
+def test_gereksinim_degisince_kayit_gecersiz(kur_ortami):
+    v, _ = kur_ortami
+    v.mkdir(parents=True, exist_ok=True)
+    kur.DURUM.write_text(json.dumps({"python": sys.executable, "ozet": "eski"}), encoding="utf-8")
+    assert kur.calisma_python() is None
+
+
+def test_masaustu_paketi_python_u_paketin_sunucusunu_calistirir(tmp_path, monkeypatch):
+    """Paketteki Python gösterilince paketin kendi sunucusu çalışır (yazı tanıma yalnız pakettedir)."""
+    import sunucu
+    prog = tmp_path / "Kisisel Veri Maskeleme" / "program"
+    (prog / "python").mkdir(parents=True)
+    (prog / "eklenti").mkdir()
+    (prog / "python" / "python.exe").write_bytes(b"")
+    (prog / "eklenti" / "sunucu.py").write_text("", encoding="utf-8")
+    monkeypatch.setenv("KISISEL_VERI_MASKELEME_PYTHON", str(prog / "python" / "python.exe"))
+    assert sunucu._paket_sunucusu() == (prog / "python" / "python.exe", prog / "eklenti" / "sunucu.py")
+    monkeypatch.setenv("KISISEL_VERI_MASKELEME_PYTHON", sys.executable)    # paket değilse kendi sunucusu kalır
+    assert sunucu._paket_sunucusu() is None
+
+
+def test_sunucu_kurulum_bitmeden_belge_vermez(monkeypatch):
+    """Paket eksikse maskeli_oku asıl belgeyi vermez, kurulumun bitmesini söyler."""
+    import sunucu
+
+    def eksik(yol):
+        raise ModuleNotFoundError("yok", name="cv2")
+    monkeypatch.setattr(sunucu, "maskeli_oku", eksik)
+    monkeypatch.setattr(sunucu, "_kurulu_python", lambda: None)
+    istek = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+             "params": {"name": "maskeli_oku", "arguments": {"yol": "C:/B/a.pdf"}}}
+    y = sunucu.yanit(istek)["result"]
+    assert y["isError"] and "kurulumu tamamlanmadı" in y["content"][0]["text"] and "cv2" in y["content"][0]["text"]
+    # kurulum bu süreç açıldıktan sonra bittiyse çağrı kurulu ortama devredilir (araç yeniden başlatılmadan çalışır)
+    monkeypatch.setattr(sunucu, "_kurulu_python", lambda: Path(sys.executable))
+    y = sunucu.yanit(istek)["result"]
+    assert y["isError"] and "Dosya bulunamadı: a.pdf" in y["content"][0]["text"]
+
+
+def test_sunucu_acilisi_kurulumu_sessizce_baslatir(kur_ortami, capsys, monkeypatch):
+    """Oturum kancası olmayan araçlarda (Gemini CLI, Cursor, Codex) kurulumu sunucu başlatır; stdout'a yazmaz."""
+    v, baslatilan = kur_ortami
+    kur.sunucu_acilisi()                                  # bu Python paketleri taşır: kayıt düşer, kurulum başlamaz
+    assert not baslatilan and Path(kur.calisma_python()).resolve() == Path(sys.executable).resolve()
+    kur.DURUM.unlink()
+    monkeypatch.setattr(kur, "paketler_var_mi", lambda p: False)
+    monkeypatch.setenv("KISISEL_VERI_MASKELEME_KURULUM", "0")
+    kur.sunucu_acilisi()
+    assert not baslatilan                                 # otomatik kurulum kapalı
+    monkeypatch.delenv("KISISEL_VERI_MASKELEME_KURULUM")
+    kur.sunucu_acilisi()
+    kur.sunucu_acilisi()                                  # kilit canlı: ikinci kez başlamaz
+    assert baslatilan == [1] and capsys.readouterr().out == ""

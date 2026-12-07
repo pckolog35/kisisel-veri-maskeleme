@@ -1,0 +1,16 @@
+{
+  "name": "kisisel-veri-maskeleme",
+  "owner": {
+    "name": "Kişisel Veri Maskeleme"
+  },
+  "metadata": {
+    "description": "Kişisel Veri Maskeleme eklentisi: belgeler bu bilgisayarda maskelenir."
+  },
+  "plugins": [
+    {
+      "name": "kisisel-veri-maskeleme",
+      "source": "./",
+      "description": "Belgeyi bu bilgisayarda maskeler; Cursor'a asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir."
+    }
+  ]
+}

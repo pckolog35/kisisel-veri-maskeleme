@@ -1,5 +1,24 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.0 (08.12.2026)
+
+- **Claude Code eklentisi kendi paketlerini kurar.** `pip install` adımı kalktı: ilk oturum açılışında maskeleme
+  paketleri eklentinin veri klasöründeki ayrı bir Python ortamına kurulur. Bilgisayarda Python 3.10 ya da üstü
+  bulunması yeter; Windows'taki Microsoft Store kısayolu Python sayılmaz.
+- **Python yoksa belge açılmaz.** Eskiden Python bulunamayınca kanca hiç çalışmıyor, belge maskelenmeden
+  okunabiliyordu. Kanca artık bash ile başlar; Python yoksa belge uzantılı okumayı ve `@` anmasını kendisi durdurur.
+- **Gemini CLI uzantısı.** `gemini extensions install <depo adresi>` ile kurulur: `maskeli_oku` aracı, belge okumayı
+  reddeden ilke kuralları ve bağlam dosyası birlikte gelir. Gerçek kurulumla sınanmamıştır.
+- **Codex eklentisi.** `codex plugin marketplace add` ve `codex plugin add` ile kurulur: belge okuyan kabuk komutunu
+  durduran kanca ve `maskeli_oku` aracı birlikte gelir. Kanca çalışamazsa komut yine durur. Gerçek kurulumla
+  sınanmamıştır.
+- **Cursor eklenti bildirimi.** Kural ve `maskeli_oku` aracı tanımı eklendi; Cursor'da kanca yoktur, sınanmamıştır.
+- **Araç kendi paketlerini kurar.** `maskeli_oku` sunucusu Claude Desktop, Cursor, Codex ve Gemini CLI'de de ilk
+  açılışta paketleri kendisi kurar; kurulum bitince yeniden başlatma gerekmez.
+- Komut satırı hata iletileri Windows'ta da UTF-8 basılır (Türkçe harfler bozulmaz).
+- Masaüstü paketindeki Python `KISISEL_VERI_MASKELEME_PYTHON` ile gösterilirse hiçbir şey indirilmez ve paketin
+  kendi motoru (yazı tanıma dâhil) kullanılır.
+
 ### Sürüm 0.28.3 (05.12.2026)
 
 - **Ayarlar penceresi.** Uzun seçenek yazıları (Hukuk belgesi ayarı ve ötekiler) satıra sarılır; "Sağlık, sendika,
