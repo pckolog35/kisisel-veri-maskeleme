@@ -588,7 +588,7 @@ def test_maske_etiketi_varsayilan_olarak_son_haneleri_tasimaz():
     tc, iban = O.tc("567890124"), O.iban("00046", "0009876543210987").replace(" ", "")
     c = T.Maskeleyici(adlar=True).metin(f"T.C. Kimlik No: {tc} IBAN: {iban}")
     assert "…" not in c and tc[-2:] not in re.sub(r"#\d+", "", c) and iban[-4:] not in c
-    assert "…" in T.Maskeleyici(adlar=True, kuyruk=True).metin(f"IBAN: {iban}")      # kurum içi denetim ayarı
+    assert "…" in T.Maskeleyici(adlar=True, kuyruk=True).metin(f"IBAN: {iban}")      # son haneler ayarı
 
 
 # ------------------------------------------------------------------ 11) ağ engeli

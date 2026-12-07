@@ -542,7 +542,7 @@ def test_ayracli_tc_ve_etiketli_vkn():
     assert not K.bulgular("31 10 2026 12 34 tarihinde 1 250 000 00 TL")          # ayraçlı rakam dizisi yanlış alarm vermez
     assert K.vkn_gecerli("4540536920") and not K.vkn_gecerli("4540536921")
     assert m.Maskeleyici().metin("VKN: 4540536920") == "VKN: [VKN#1]"            # son haneler de gitmez (12.11.2026)
-    assert m.Maskeleyici(kuyruk=True).metin("VKN: 4540536920") == "VKN: [VKN#1 …6920]"   # kurum içi denetim hattı
+    assert m.Maskeleyici(kuyruk=True).metin("VKN: 4540536920") == "VKN: [VKN#1 …6920]"   # son haneler isteğe bağlı
 
 
 @pytest.mark.parametrize("metin, beklenen", [

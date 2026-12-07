@@ -120,11 +120,11 @@ class Maskeleyici:
 
     def __init__(self, adlar=False, kurum_kalsin=False, terimler=(), nadir_unvan=False, vkn_kalsin=False,
                  firma_kalsin=False, kuyruk=False, dosya_no=False):
-        """vkn_kalsin, firma_kalsin: harcama denetimi ayarı. Harcama denetimi firmayı VKN ile
-        doğrular (isim-firma-okuma kuralı); VKN ve "… İnşaat Ltd. Şti." gibi ticaret unvanındaki ad maskelenmez.
+        """vkn_kalsin, firma_kalsin: firma doğrulama ayarı. Firmayı VKN ile doğrulamak gereken işte
+        açılır; VKN ve "… İnşaat Ltd. Şti." gibi ticaret unvanındaki ad maskelenmez.
         kuyruk: etikete numaranın son haneleri eklenir ([TC#1 …28], [IBAN#1 …1234]). Varsayılan kapalıdır: son haneler
         de numaranın parçasıdır ve yapay zekâ aracına gider; aynı değerin eşitliğini sıra numarası zaten gösterir.
-        Yalnız kurum içi denetim hattı (iki belgedeki hesabın aynı olup olmadığına bakan) açar (12.11.2026)."""
+        Yalnız iki belgedeki hesabın aynı olup olmadığına bakmak gereken işte açılır (12.11.2026)."""
         self.adlar, self.kurum_kalsin, self.no, self.sayac = adlar, kurum_kalsin, {}, Counter()
         self.terimler, self.nadir_unvan = list(terimler), nadir_unvan
         self.vkn_kalsin, self.firma_kalsin, self.kuyruk = vkn_kalsin, firma_kalsin, kuyruk
@@ -1075,8 +1075,8 @@ YG_KAPSAMA = 0.85  # yazı satırı bölgesinin okunan sözcüklerle örtüşen 
 
 
 def _yuksek_guven(metin, g) -> bool:
-    """Sık sözcük tutmayan ama açıkça iyi okunmuş sayfa: sayı tablosu, kısa kapak, başlık (12.11.2026, gerçek setteki
-    okunamayan 47 sayfanın ölçümü: 4 sayfa güven 87-95 ve kapsama %87-100 ile okunmuş ama 2 sık sözcük şartına
+    """Sık sözcük tutmayan ama açıkça iyi okunmuş sayfa: sayı tablosu, kısa kapak, başlık (12.11.2026, okunamayan
+    47 sayfanın ölçümü: 4 sayfa güven 87-95 ve kapsama %87-100 ile okunmuş ama 2 sık sözcük şartına
     takılmıştı). Tesseract el yazısını ya da silik satırı hiç okumayabilir ve güveni düşmez; kapsama bunu yakalar
     (güveni 92-96 olan 2 sayfada kapsama %29-37 kaldı, sayfada okunmamış yazı vardı; bunlar yine reddedilir)."""
     if not metin or len(metin.strip()) < 15 or K.ocr_yon_supheli(metin):

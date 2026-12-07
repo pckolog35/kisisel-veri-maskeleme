@@ -946,7 +946,7 @@ def bulgular(metin: str, ocr: bool = False) -> list:
 
 
 # ================================================================== 2) KİŞİ ADI (SARI belgede ve istenince her belgede)
-# Görev gereği gerekmedikçe kişi adı kısaltılır (kurum kuralı §2 SARI). Sezgi: personel master + yaygın adlar +
+# Gerekmedikçe kişi adı maskelenir (SARI belge). Sezgi: kurum personeli listesi + yaygın adlar +
 # "Ad SOYAD" kalıbı. Kesin değildir; bu yüzden ad taşıyan özlük, bordro, izin belgelerinde varsayılan açıktır.
 YAYGIN_ADLAR = set("""
 nur ahmet mehmet mustafa ali umut huseyin hasan ibrahim ismail osman yusuf murat omer ramazan halil suleyman abdullah
@@ -2916,7 +2916,7 @@ def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3) -> list:
 def ad_araliklari(metin: str, kurum_haric: bool = False, firma_haric: bool = False, acik: list | None = None,
                   yayilan=None, baglamli: list | None = None, devam=None) -> list:
     """Kişi adı sanılan ardışık sözcük öbeklerinin (başlangıç, bitiş) aralıkları. kurum_haric: kurum personelinin
-    adı aralığa girmez (31.10.2026 kararı: kurum içindeki ad soyad dursun, kişisel verileri maskelensin).
+    adı aralığa girmez (kurum içindeki ad soyad durur, kişisel verileri maskelenir).
     acik: liste verilirse açık bırakılan kurum personeli adlarının aralıkları eklenir (adaş notu için).
     yayilan: (ilk sözcük → ad demetleri, ilk dört harf → tek başına aranan soyadlar); aynı belgede kişi adı olarak
     maskelenmiş adlar bağlam aranmadan işaretlenir ve kurum personeli istisnasına girmez (belgede dış kişi olarak
