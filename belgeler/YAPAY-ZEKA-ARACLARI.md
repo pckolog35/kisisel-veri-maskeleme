@@ -23,7 +23,7 @@ varsa yolu yazarken bu ad da araca gider; önce dosyanın adını değiştirin.
 
 ## Yerel ajan bağlantısı
 
-1. Programı indirin ([hızlı başlangıç](HIZLI-BASLANGIC.md)) ya da depoyu klonlayın. Claude Code ve Gemini CLI kullanıyorsanız bu adımlar yerine aşağıdaki eklentiyi kurun.
+1. Programı indirin ([hızlı başlangıç](HIZLI-BASLANGIC.md)) ya da depoyu klonlayın. Claude Code, Gemini CLI ya da Codex kullanıyorsanız bu adımlar yerine aşağıdaki eklentiyi kurun.
 2. Projenizde `ham` ve `maskeli` klasörlerini açın; asıl belgeleri `ham` klasörüne koyun.
 3. Kuralı ajanınıza verin. İkisinden biri yeter:
    - `ajan/AGENTS.md` metnini projenizin kural dosyasına ekleyin.

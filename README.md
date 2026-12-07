@@ -12,7 +12,7 @@ numarası, IBAN, telefon, ad ve adres gibi kişisel verileri **bilgisayarınızd
 
 ## İndir ve kullan
 
-1. Sürümler sayfasından `Kisisel-Veri-Maskeleme-…-Tasinabilir.zip` dosyasını indirin, bir klasöre çıkarın.
+1. [Sürümler sayfasından](../../releases/latest) `Kisisel-Veri-Maskeleme-…-Tasinabilir.zip` dosyasını indirin, bir klasöre çıkarın.
 2. **Kisisel Veri Maskeleme.bat** dosyasına çift tıklayın. Python, kurulum, yönetici yetkisi ve internet gerekmez.
 3. Belgeyi pencereye sürükleyin: Word, Excel, PowerPoint, PDF, UYAP belgesi (UDF), e-Yazışma paketi (EYP), fotoğraf, metin, CSV.
 4. **Önizle** ile temiz kopyayı okuyun; açık kalan yeri seçip maskeleyin, yanlış maskeyi kaldırın. Sonra `Masaüstü\KVKK Temiz Belgeler` klasöründen yapay zekâ aracına ekleyin.
@@ -22,7 +22,7 @@ Hangi yapay zekâ aracını kullandığınız fark etmez. Dosyayı doğrudan soh
 Ekran görüntülü anlatım: [Hızlı başlangıç](belgeler/HIZLI-BASLANGIC.md). Paket dijital imzalı değildir, Windows
 SmartScreen uyarabilir; zip dosyasının SHA-256 özetini sürüm sayfasındaki değerle karşılaştırın.
 
-## Yapay zekâ ajanıyla kullanım: Claude Code eklentisi, MCP aracı, skill
+## Yapay zekâ ajanıyla kullanım: Claude Code, Gemini CLI, Codex, Cursor, Copilot
 
 Claude Code, Codex, Cursor gibi bilgisayarınızdaki dosyayı kendisi okuyan bir ajan kullanıyorsanız belgeyi elle
 maskelemeniz gerekmez: ajana dosyanın **yolunu** yazarsınız, ajan belgeyi bu programla maskeletir ve yalnız maskeli metni okur.
@@ -36,7 +36,9 @@ maskelemeniz gerekmez: ajana dosyanın **yolunu** yazarsınız, ajan belgeyi bu 
 | **Cursor** | Bu depo eklenti olarak ya da elle | Kural Cursor'a önce maskeletmesini söyler, `maskeli_oku` aracı maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; sınanmadı |
 | **GitHub Copilot** | `ajan/AGENTS.md` kuralı ve `maskeli_oku` MCP sunucusu | Kural ajana önce maskeletmesini söyler, araç maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; sınanmadı |
 
-Claude Code eklentisi (bilgisayarda Python 3.10 ya da üstü bulunmalıdır; paketleri eklenti kendisi kurar):
+Hangi yolu seçeceğinizi bilmiyorsanız: sohbet penceresine dosya ekliyorsanız yukarıdaki masaüstü programı yeter; aşağıdaki kurulumlar yalnız bilgisayarınızdaki dosyayı kendisi okuyan ajanlar içindir. Hepsinin ortak ön şartı bilgisayarda Python 3.10 ya da üstünün kurulu olmasıdır (Claude Code Windows'ta ayrıca Git for Windows ister); maskeleme paketlerini eklenti ilk açılışta kendisi kurar, `pip install` gerekmez.
+
+Claude Code eklentisi:
 
 ```
 /plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
@@ -48,18 +50,20 @@ oturum açılışında eklenti maskeleme paketlerini PyPI'dan kendi klasörüne 
 açılmaz. Python bulunamazsa da belge açılmaz, kurulum iletisi gösterilir. Kurulum
 ayrıntısı ve sınırları: [Yapay zekâ araçları](belgeler/YAPAY-ZEKA-ARACLARI.md).
 
-Gemini CLI uzantısı (bilgisayarda `git` ve Python 3.10 ya da üstü bulunmalıdır):
+Gemini CLI uzantısı (bilgisayarda `git` de bulunmalıdır):
 
 ```
 gemini extensions install https://github.com/<depo-sahibi>/kisisel-veri-maskeleme
 ```
 
-Codex eklentisi (Python 3.10 ya da üstü bulunmalıdır):
+Codex eklentisi:
 
 ```
 codex plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
 codex plugin add kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
+
+Claude Desktop, Cursor ve GitHub Copilot için kurulum birkaç satırlık ayar dosyasıdır: [Claude Desktop](belgeler/YAPAY-ZEKA-ARACLARI.md#claude-desktop) · [Cursor](belgeler/YAPAY-ZEKA-ARACLARI.md#cursor-eklentisi) · [GitHub Copilot ve elle kurulum](belgeler/YAPAY-ZEKA-ARACLARI.md#öteki-kod-ajanları). Kurduktan sonra ajana belgenin yolunu yazmanız yeter: "`ham/dilekce.docx` dosyasını maskele ve özetle".
 
 ## Örnek
 
@@ -135,7 +139,7 @@ Offline personal data (PII) masking for Turkish documents, on Windows. It masks 
 names and addresses in Word, Excel, PowerPoint, PDF, UYAP (UDF), scanned images (OCR) and text **before** you share them with ChatGPT,
 Claude, Gemini or any other LLM. Rule-based: no AI model, no network, no telemetry. PDF and image redaction output is masked
 text with consistent numbered labels (`[KİŞİ#1]`, `[DAVACI#1]`). Masked output is not anonymous data, detection is not guaranteed, and the program alone does not provide compliance
-with KVKK (Turkish data protection law) or the GDPR. Always review the result. Also ships as a **Claude Code plugin** (a hook that blocks reading the original file, plus a local `maskeli_oku` MCP tool that returns only masked text), an **Agent Skill**, and AGENTS.md rules for Codex, Cursor and other coding agents. MIT licensed; interface in Turkish.
+with KVKK (Turkish data protection law) or the GDPR. Always review the result. Also ships as a **Claude Code plugin** (a hook that blocks reading the original file, plus a local `maskeli_oku` MCP tool that returns only masked text; dependencies install themselves), a **Gemini CLI extension**, a **Codex plugin**, a Cursor plugin manifest, an **Agent Skill**, and AGENTS.md rules for GitHub Copilot and other coding agents. The Gemini, Codex and Cursor packages have not been tested on real installs. MIT licensed; interface in Turkish.
 
 ## Daha fazlası
 
