@@ -107,6 +107,15 @@ def test_kanca_bozuk_girdi_acik_birakmaz(monkeypatch):
     assert kanca.ana() == 2
 
 
+def test_kanca_okunamayan_girdi_acik_birakmaz(monkeypatch):
+    """Girdi JSON değilse de araç durur; boş girdi (olay yok) geçer."""
+    G = lambda b: type("G", (), {"buffer": __import__("io").BytesIO(b)})()
+    monkeypatch.setattr(sys, "stdin", G(b"{bozuk"))
+    assert kanca.ana() == 2
+    monkeypatch.setattr(sys, "stdin", G(b""))
+    assert kanca.ana() == 0
+
+
 # ================================================================== MCP sunucusu
 class Sunucu:
     def __init__(self):

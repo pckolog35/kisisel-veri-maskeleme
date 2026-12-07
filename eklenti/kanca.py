@@ -93,8 +93,9 @@ def karar(girdi: dict):
 def ana() -> int:
     try:
         girdi = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace") or "{}")
-    except ValueError:
-        return 0
+    except ValueError:          # okunamayan girdi de açık bırakmaz: neye izin verildiği bilinemez
+        print("Kişisel Veri Maskeleme kancası girdiyi okuyamadı; araç durduruldu.", file=sys.stderr)
+        return 2
     try:
         metin, kod = karar(girdi if isinstance(girdi, dict) else {})
     except Exception as e:      # kanca bozulursa açık kalmaz: araç durur, sebep türüyle bildirilir

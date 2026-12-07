@@ -15,6 +15,7 @@
 - **Cursor eklenti bildirimi.** Kural ve `maskeli_oku` aracı tanımı eklendi; Cursor'da kanca yoktur, sınanmamıştır.
 - **Araç kendi paketlerini kurar.** `maskeli_oku` sunucusu Claude Desktop, Cursor, Codex ve Gemini CLI'de de ilk
   açılışta paketleri kendisi kurar; kurulum bitince yeniden başlatma gerekmez.
+- Kanca, okuyamadığı girdide de aracı durdurur (eskiden geçiş veriyordu).
 - Komut satırı hata iletileri Windows'ta da UTF-8 basılır (Türkçe harfler bozulmaz).
 - Masaüstü paketindeki Python `KISISEL_VERI_MASKELEME_PYTHON` ile gösterilirse hiçbir şey indirilmez ve paketin
   kendi motoru (yazı tanıma dâhil) kullanılır.
