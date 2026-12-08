@@ -50,11 +50,9 @@ Depo aynı zamanda bir Claude Code eklentisidir. Kurulunca üç parça birlikte 
 Kurulum:
 
 ```
-/plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
+/plugin marketplace add pckolog35/kisisel-veri-maskeleme
 /plugin install kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
-
-`<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad).
 
 Bilgisayarda Python 3.10 ya da üstü bulunmalıdır (Windows'ta python.org sürümü; Microsoft Store kısayolu Python sayılmaz).
 Gereken paketleri eklenti kendisi kurar:
@@ -90,7 +88,7 @@ Bilinen sınırlar:
 Depo aynı zamanda bir Gemini CLI uzantısıdır. Tek komutla kurulur (bilgisayarda `git` bulunmalıdır):
 
 ```
-gemini extensions install https://github.com/<depo-sahibi>/kisisel-veri-maskeleme
+gemini extensions install https://github.com/pckolog35/kisisel-veri-maskeleme
 ```
 
 | Parça | Ne yapar |
@@ -117,7 +115,7 @@ Bilinen sınırlar:
 Depo aynı zamanda bir Codex (OpenAI) eklentisidir. İki komutla kurulur:
 
 ```
-codex plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
+codex plugin marketplace add pckolog35/kisisel-veri-maskeleme
 codex plugin add kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 

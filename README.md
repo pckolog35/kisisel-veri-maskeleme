@@ -41,25 +41,24 @@ Hangi yolu seçeceğinizi bilmiyorsanız: sohbet penceresine dosya ekliyorsanız
 Claude Code eklentisi:
 
 ```
-/plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
+/plugin marketplace add pckolog35/kisisel-veri-maskeleme
 /plugin install kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 
-`<depo-sahibi>` yerine bu deponun GitHub hesap adını yazın (deponun adresinde `github.com/` sonrasındaki ad). İlk
-oturum açılışında eklenti maskeleme paketlerini PyPI'dan kendi klasörüne kurar (birkaç dakika); bu sürede belgeler
+İlk oturum açılışında eklenti maskeleme paketlerini PyPI'dan kendi klasörüne kurar (birkaç dakika); bu sürede belgeler
 açılmaz. Python bulunamazsa da belge açılmaz, kurulum iletisi gösterilir. Kurulum
 ayrıntısı ve sınırları: [Yapay zekâ araçları](belgeler/YAPAY-ZEKA-ARACLARI.md).
 
 Gemini CLI uzantısı (bilgisayarda `git` de bulunmalıdır):
 
 ```
-gemini extensions install https://github.com/<depo-sahibi>/kisisel-veri-maskeleme
+gemini extensions install https://github.com/pckolog35/kisisel-veri-maskeleme
 ```
 
 Codex eklentisi:
 
 ```
-codex plugin marketplace add <depo-sahibi>/kisisel-veri-maskeleme
+codex plugin marketplace add pckolog35/kisisel-veri-maskeleme
 codex plugin add kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 
