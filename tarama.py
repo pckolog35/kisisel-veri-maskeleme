@@ -77,7 +77,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.29.1"
+SURUM = "0.29.2"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))

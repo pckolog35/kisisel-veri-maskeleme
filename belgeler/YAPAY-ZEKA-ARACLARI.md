@@ -21,9 +21,24 @@ sonra çalışan hiçbir eklenti, depo ya da komut bunu geri alamaz. Ajan kullan
 Yapıştırılan metin için de böyledir: önce programdaki **Metin yapıştır…** ya da `--metin` kullanılır. Dosya adında kişi adı
 varsa yolu yazarken bu ad da araca gider; önce dosyanın adını değiştirin.
 
+## Ajan iletinizi durdurursa
+
+Claude Code, Antigravity ve Codex eklentisinde belgeyi iletiye `@` ile eklerseniz kanca iletiyi göndermez; `@` ile
+eklenen belge maskelenmeden modele giderdi. Uyarı iki yol gösterir, biri yeter:
+
+1. **İletiyi düzenleyin, `@` işaretini silin.** Belge adının başındaki `@` silinince geriye yalnız dosya yolu kalır;
+   ajan belgeyi `maskeli_oku` aracıyla bu bilgisayarda maskeler ve yalnız maskeli metni okur. Kısa iletide uyarı,
+   `@` işaretleri kaldırılmış hazır iletiyi de yazar; kopyalayıp gönderebilirsiniz.
+2. **Masaüstü programını kullanın.** Belgeyi programın penceresine sürükleyin, temiz kopyayı gözden geçirin. Sohbet
+   uygulamasında temiz kopyayı ekleyin; ajanda temiz kopyanın yolunu yazın (yine `@` koymadan, çünkü kanca temiz
+   kopyayı asıl belgeden ayıramaz ve onu da durdurur).
+
+Belge sohbete sürüklenince kendiliğinden maskelenmez: eki aracın kendisi yükler; eklenti iletiyi durdurabilir, eki
+değiştiremez.
+
 ## Yerel ajan bağlantısı
 
-1. Programı indirin ([hızlı başlangıç](HIZLI-BASLANGIC.md)) ya da depoyu klonlayın. Claude Code, Gemini CLI ya da Codex kullanıyorsanız bu adımlar yerine aşağıdaki eklentiyi kurun.
+1. Programı indirin ([hızlı başlangıç](HIZLI-BASLANGIC.md)) ya da depoyu klonlayın. Claude Code, Antigravity, Gemini CLI ya da Codex kullanıyorsanız bu adımlar yerine aşağıdaki eklentiyi kurun.
 2. Projenizde `ham` ve `maskeli` klasörlerini açın; asıl belgeleri `ham` klasörüne koyun.
 3. Kuralı ajanınıza verin. İkisinden biri yeter:
    - `ajan/AGENTS.md` metnini projenizin kural dosyasına ekleyin.
@@ -76,8 +91,8 @@ Tesseract programı da gerekir; bilgisayarda yoksa bu belgeler "okunamadı" say�
 
 Bilinen sınırlar:
 
-- `@dosya` ile anılan ya da sohbete sürüklenen belge kanca çalışmadan sohbete eklenir. Kanca yazdığınız `@belge.pdf`
-  iletisini durdurur, ama sürüklenen dosyayı durduramaz. `@` anmasını tümden kapatmak için `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`
+- Kanca, `@belge.pdf` yazılı iletiyi durdurur ve ne yapılacağını söyler ([yukarıda](#ajan-iletinizi-durdurursa));
+  sohbete sürüklenen dosyayı durduramaz. `@` anmasını tümden kapatmak için `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`
   ortam değişkenini tanımlayın.
 - Kanca bilinen okuma yollarını durdurur; her kabuk komutunu çözümleyemez. Kesin ayrım için asıl belgeler ayrı klasörde
   tutulur ve o klasör izin ayarından okumaya kapatılır.
@@ -126,7 +141,7 @@ kurulur (Claude Code eklentisindeki tabloyla aynı); kurulum bitene kadar araç 
 
 Bilinen sınırlar:
 
-- Kurulum, sunucu bağlantısı ve araç çağrısı Gemini CLI 0.72.1 ile Windows'ta sınandı; Google 18.06.2026'dan beri bireysel hesaplara (ücretsiz, AI Pro, AI Ultra) Gemini CLI'de hizmet vermiyor, uzantı API anahtarı ya da kurumsal Gemini Code Assist lisansıyla kullanılır; ilke kurallarının canlı oturumda belge okumayı reddettiği bu yüzden sınanamadı. Bireysel hesapla Gemini kullananlar için aşağıdaki Antigravity eklentisi vardır.
+- Kurulum, sunucu bağlantısı ve araç çağrısı Gemini CLI 0.72.1 ile Windows'ta sınandı; Google 18.06.2026'dan beri bireysel hesaplara (ücretsiz, AI Pro, AI Ultra) Gemini CLI'de hizmet vermiyor, uzantı API anahtarı ya da kurumsal Gemini Code Assist lisansıyla kullanılır; ilke kurallarının canlı oturumda belge okumayı reddettiği bu yüzden sınanamadı. Bireysel hesapla Gemini kullananlar için yukarıdaki Antigravity eklentisi vardır.
 - Kabuk komutu reddedilmez, size sorulur: onaylarsanız komut belgeyi okuyabilir. Kendi ayarınızdaki bir izin kuralı
   uzantının kuralından önce gelir.
 - Arama araçları (`grep_search`) metin biçimli belgelerin (CSV, e-posta) içinden satır getirebilir. Kesin ayrım için
@@ -235,7 +250,7 @@ GitHub Copilot (`.vscode/mcp.json`; üst anahtar `servers`):
 ```
 
 Ayar dosyalarının yeri ve biçimi araçların kendi belgelerinden alınmıştır, araç sürümüyle değişebilir. `maskeli_oku`
-aracı Claude Code, Claude Desktop ve Gemini CLI ile sınanmıştır; öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
+aracı Claude Code, Claude Desktop, Antigravity ve Gemini CLI ile sınanmıştır; öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
 masaüstü programında maskeleyip ajana yalnız `maskeli` klasörünü açın.
 
 ## Komutlar

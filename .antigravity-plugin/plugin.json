@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "kisisel-veri-maskeleme",
   "displayName": "Kişisel Veri Maskeleme",
-  "version": "0.29.1",
+  "version": "0.29.2",
   "description": "Belgeyi bu bilgisayarda maskeler; Antigravity'ye asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir.",
   "suggestedPrompts": [
     "ham/dilekce.docx dosyasını maskele ve özetle"

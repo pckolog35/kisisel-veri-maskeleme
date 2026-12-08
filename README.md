@@ -82,6 +82,13 @@ Claude Desktop (Windows): [Sürümler sayfasından](../../releases/latest) `.mcp
 
 Claude Desktop'ta elle kurulum, Cursor ve GitHub Copilot için kurulum birkaç satırlık ayar dosyasıdır: [Claude Desktop](belgeler/YAPAY-ZEKA-ARACLARI.md#claude-desktop) · [Cursor](belgeler/YAPAY-ZEKA-ARACLARI.md#cursor-eklentisi) · [GitHub Copilot ve elle kurulum](belgeler/YAPAY-ZEKA-ARACLARI.md#öteki-kod-ajanları). Kurduktan sonra ajana belgenin yolunu yazmanız yeter: "`ham/dilekce.docx` dosyasını maskele ve özetle".
 
+**Belgeyi `@` ile eklerseniz ileti durdurulur** (Claude Code, Antigravity, Codex); maskelenmeden gidecekti. İki yoldan biri yeter:
+
+1. İletiyi düzenleyin ve belge adının başındaki `@` işaretini silin. Yalnız dosya yolu kalınca ajan belgeyi bu bilgisayarda maskeler ve maskeli metni okur.
+2. Ya da belgeyi masaüstü programına sürükleyin, temiz kopyayı gözden geçirin ve iletiye onun yolunu yazın (yine `@` koymadan).
+
+Belge sohbete sürüklenince kendiliğinden maskelenmez: eki aracın kendisi yükler, eklenti yalnız iletiyi durdurabilir.
+
 ## Örnek
 
 Programın uydurma bir metindeki gerçek çıktısı:

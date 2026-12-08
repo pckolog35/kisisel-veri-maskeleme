@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.2 (08.12.2026)
+
+- **Uyarının ikinci yolu düzeltildi.** Yapay zekâ ajanında belge `@` ile eklenince çıkan uyarı "temiz kopyayı ekleyin" diyordu; ajan kancası temiz kopyayı asıl belgeden ayıramadığı için onu da `@` ile durduruyordu. Uyarı artık temiz kopyanın yolunu `@` koymadan yazmayı söyler. Maskeleme kuralları değişmedi.
+- **Belgeler.** README ve "Yapay zekâ araçları" belgesi iletinin neden durduğunu, iki yolu ve sohbete sürüklenen belgenin neden kendiliğinden maskelenmediğini anlatır.
+
 ### Sürüm 0.29.1 (08.12.2026)
 
 - **Excel şablonu açılır.** `.xltx` ve `.xltm` dosyaları sıradan Excel gibi maskelenir. Makrolu kitapta (`.xlsm`) olduğu gibi temiz kopya makrosuz `.xlsx` olarak çıkar, makro çıktıya geçmez.

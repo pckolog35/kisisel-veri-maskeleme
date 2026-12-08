@@ -1,6 +1,6 @@
 {
   "name": "kisisel-veri-maskeleme",
-  "version": "0.29.1",
+  "version": "0.29.2",
   "description": "Belgeyi bu bilgisayarda maskeler; Gemini CLI'ye asıl belge yerine yalnız kişisel verileri maskelenmiş metni verir.",
   "mcpServers": {
     "maskeleme": {

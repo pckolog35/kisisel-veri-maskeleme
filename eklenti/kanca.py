@@ -78,8 +78,8 @@ def anma_iletisi(belgeler: list, ileti: str) -> str:
              "Yeniden gönderirken iki yoldan birini kullanın:\n"
              "1) İletiyi düzenleyin ve belge adının başındaki @ işaretini silin (yalnız dosya yolu kalsın); "
              "belge maskelenerek okunur.\n"
-             "2) Ya da belgeyi masaüstündeki Kişisel Veri Maskeleme programına sürükleyin ve çıkan temiz kopyayı "
-             "ekleyin.")
+             "2) Ya da belgeyi masaüstündeki Kişisel Veri Maskeleme programına sürükleyin, temiz kopyayı gözden "
+             "geçirin ve iletiye onun yolunu yazın (yine @ koymadan).")
     hazir = ileti
     for b_ in belgeler:
         hazir = hazir.replace('@"' + b_ + '"', '"' + b_ + '"').replace("@" + b_, b_)
@@ -121,8 +121,8 @@ def karar(girdi: dict):
 # kararı stdout'a JSON olarak yazar; bozuk girdide ve hatada karar rettir.
 AGY_ILETI = ("Kişisel Veri Maskeleme: ileti gönderilmedi; eklenen belge ({ad}) maskelenmeden gidecekti. "
              "Ya iletiyi düzenleyip belge adının başındaki @ işaretini silin (yalnız dosya yolu kalsın; belge "
-             "maskelenerek okunur) ya da belgeyi masaüstündeki Kişisel Veri Maskeleme programına sürükleyip çıkan "
-             "temiz kopyayı ekleyin.")
+             "maskelenerek okunur) ya da belgeyi masaüstündeki Kişisel Veri Maskeleme programına sürükleyip temiz "
+             "kopyanın yolunu yazın (yine @ koymadan).")
 
 
 def agy_ret(tur: str, neden: str) -> dict:
