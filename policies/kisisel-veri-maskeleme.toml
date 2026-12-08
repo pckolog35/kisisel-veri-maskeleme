@@ -5,7 +5,7 @@
 
 [[rule]]
 toolName = ["read_file", "read_many_files"]
-argsPattern = '(?i)\.(?:pdf|docx|doc|docm|xlsx|xlsm|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg)"'
+argsPattern = '(?i)\.(?:pdf|docx|doc|docm|xlsx|xlsm|xltx|xltm|xlsb|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg)"'
 decision = "deny"
 priority = 900
 denyMessage = "Kişisel Veri Maskeleme: bu belgenin asıl hâli sohbete okunmaz. İçeriği gerekiyorsa maskeli_oku aracını dosya yoluyla çağır; araç belgeyi bu bilgisayarda maskeler ve yalnız maskeli metni verir. Araç metin vermezse belgeyi başka yoldan okuma, sebebi kullanıcıya bildir."
@@ -13,6 +13,6 @@ denyMessage = "Kişisel Veri Maskeleme: bu belgenin asıl hâli sohbete okunmaz.
 # Kabuk komutunda belge adı geçiyorsa komut kullanıcıya sorulur (etkileşimsiz kipte reddedilir).
 [[rule]]
 toolName = "run_shell_command"
-argsPattern = '(?i)\x00"command":"[^\x00]*\.(?:pdf|docx|doc|docm|xlsx|xlsm|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg)(?:[^a-z0-9_]|$)'
+argsPattern = '(?i)\x00"command":"[^\x00]*\.(?:pdf|docx|doc|docm|xlsx|xlsm|xltx|xltm|xlsb|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg)(?:[^a-z0-9_]|$)'
 decision = "ask_user"
 priority = 900

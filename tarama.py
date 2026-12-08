@@ -77,7 +77,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.29.0"
+SURUM = "0.29.1"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
@@ -1654,7 +1654,7 @@ def zip_siniri(z: zipfile.ZipFile) -> None:
         raise BuyukBelge(f"belge açıldığında {toplam // 1_000_000} MB tutuyor (sınır {ZIP_TOPLAM // 1_000_000} MB)")
 
 
-_OOXML = (".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".pptm")
+_OOXML = (".docx", ".docm", ".xlsx", ".xlsm", ".xltx", ".xltm", ".pptx", ".pptm")
 
 
 def okuma_hatasi(e: BaseException, kaynak: Path) -> str:
@@ -2706,6 +2706,8 @@ def csv_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
 TURLER = {   # uzantı → (kısa ad, okuyucu, üretici)
     ".docx": ("word", word_oku, word_uret), ".pptx": ("sunum", sunum_oku, sunum_uret),
     ".xlsx": ("excel", excel_oku, excel_uret), ".xlsm": ("excel", excel_oku, excel_uret),
+    # şablon ve makrolu kitap da değerlerden yeniden üretilir: çıktı her zaman makrosuz .xlsx (08.12.2026)
+    ".xltx": ("excel", excel_oku, excel_uret), ".xltm": ("excel", excel_oku, excel_uret),
     ".udf": ("udf", udf_oku, word_uret),
     ".pdf": ("pdf", gorsel_oku, gorsel_uret), ".txt": ("metin", metin_oku, metin_uret),
     ".csv": ("csv", csv_oku, csv_uret),
@@ -2899,7 +2901,7 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
         return {"durum": "red", "sebep": ["e-Yazışma paketi açılamadı: paket bozuk, çok büyük ya da içinde okunabilir "
                                           "belge yok. Üst yazıyı ve ekleri EBYS'den ayrı ayrı indirip bırakın"]}
     if not tur:
-        return {"durum": "red", "sebep": [f"desteklenmeyen tür: {kaynak.suffix or 'uzantısız'} (.xls ise .xlsx kaydedin)"]}
+        return {"durum": "red", "sebep": [f"desteklenmeyen tür: {kaynak.suffix or 'uzantısız'} (.xls ya da .xlsb ise Excel'de .xlsx olarak kaydedin)"]}
     kisa, okuyucu, uretici = tur
     # ayar ve özel terim dosyası okunamıyorsa belge işlenmez: kullanıcının maskelenmesini istediği terim sessizce düşmesin
     try:
@@ -3152,7 +3154,8 @@ def metin_maskele(metin: str) -> dict:
 KLASOR_SINIRI = 300
 
 
-EYP_BELGE = (".pdf", ".docx", ".xlsx", ".pptx", ".udf", ".txt", ".jpg", ".jpeg", ".png", ".tif", ".tiff")
+EYP_BELGE = (".pdf", ".docx", ".xlsx", ".xlsm", ".xltx", ".xltm", ".pptx", ".udf", ".txt", ".csv", ".jpg", ".jpeg",
+             ".png", ".tif", ".tiff")
 _EYP_GECICI: list = []
 
 

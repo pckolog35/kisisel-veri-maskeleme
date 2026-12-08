@@ -62,7 +62,7 @@ python_bul() {
     return 1
 }
 
-UZ='pdf|docx|doc|docm|xlsx|xlsm|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg'
+UZ='pdf|docx|doc|docm|xlsx|xlsm|xltx|xltm|xlsb|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg'
 PYTHON_YOK="Kişisel Veri Maskeleme: bu bilgisayarda Python 3.10 ya da üstü bulunamadı, belge maskelenemiyor. Belge açılmadı. Python'u python.org'dan kurun (Microsoft Store sürümü değil) ve Claude Code'u yeniden başlatın; ya da masaüstü paketindeki program\\\\python\\\\python.exe yolunu KISISEL_VERI_MASKELEME_PYTHON ortam değişkenine yazın."
 
 # Python'suz kanca kararı: yalnız belge uzantısı geçen okuma ve @ anması durur

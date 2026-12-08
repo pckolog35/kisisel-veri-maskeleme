@@ -94,6 +94,16 @@ def test_kanca_at_anmasi(ileti, ret):
     assert kod == 0 and (bool(cikti) and cikti.get("decision") == "block") is ret, cikti
 
 
+def test_kanca_at_uyarisi_iki_yolu_ve_hazir_iletiyi_gosterir():
+    """08.12.2026: durdurulan iletinin açıklaması iki kolay yolu ve iletinin @ kaldırılmış hazır hâlini taşır."""
+    cikti, _ = _kanca({"hook_event_name": "UserPromptSubmit", "prompt": 'Şunu özetle @ham/dilekce.pdf ve @"C:/Belge ler/karar.docx"'})
+    neden = cikti["reason"]
+    assert "ileti gönderilmedi" in neden and "1)" in neden and "2)" in neden and "@ işaretini silin" in neden and "masaüstündeki" in neden
+    assert neden.endswith('Şunu özetle ham/dilekce.pdf ve "C:/Belge ler/karar.docx"')
+    uzun, _ = _kanca({"hook_event_name": "UserPromptSubmit", "prompt": "@ham/dilekce.pdf " + "çok uzun ileti " * 80})
+    assert "hazır ileti" not in uzun["reason"] and "2)" in uzun["reason"]
+
+
 def test_kanca_ek_uzanti():
     girdi = {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "C:/ham/not.txt"}}
     assert _kanca(girdi) == (None, 0)

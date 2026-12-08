@@ -1,5 +1,12 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.1 (08.12.2026)
+
+- **Excel şablonu açılır.** `.xltx` ve `.xltm` dosyaları sıradan Excel gibi maskelenir. Makrolu kitapta (`.xlsm`) olduğu gibi temiz kopya makrosuz `.xlsx` olarak çıkar, makro çıktıya geçmez.
+- **e-Yazışma paketindeki Excel ekleri.** Paketin eki makrolu Excel, Excel şablonu ya da CSV ise artık paketten çıkarılıp maskelenir; önce bu ekler atlanıyordu.
+- **İkili Excel (`.xlsb`).** Açılmaz; ret iletisi dosyanın Excel'de `.xlsx` olarak kaydedilmesini söyler. Yapay zekâ aracı kancaları `.xltx`, `.xltm` ve `.xlsb` dosyalarının doğrudan okunmasını da durdurur.
+- **Durdurulan ileti ne yapılacağını söyler.** Belge `@` ile eklenince çıkan uyarı iki yolu gösterir: iletiyi düzenleyip belge adının başındaki `@` işaretini silmek ya da belgeyi masaüstü programına sürükleyip temiz kopyayı eklemek. Kısa iletide `@` işaretleri kaldırılmış, kopyalanıp gönderilmeye hazır ileti de yazılır.
+
 ### Sürüm 0.29.0 (08.12.2026)
 
 - **Claude Code eklentisi kendi paketlerini kurar.** `pip install` adımı kalktı: ilk oturum açılışında maskeleme

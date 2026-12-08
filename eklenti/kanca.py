@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-UZANTILAR = {".pdf", ".docx", ".doc", ".docm", ".xlsx", ".xlsm", ".xls", ".pptx", ".ppt", ".udf", ".odt", ".ods", ".rtf",
+UZANTILAR = {".pdf", ".docx", ".doc", ".docm", ".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".pptx", ".ppt", ".udf", ".odt", ".ods", ".rtf",
              ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif", ".heic", ".eml", ".msg"}
 # Dosyanın içeriğini okumayan komutlar (ad, taşıma, kopya, klasör); zincirin her halkası bunlardan biri olmalı
 GUVENLI = {"ls", "dir", "get-childitem", "gci", "test-path", "mkdir", "md", "new-item", "cp", "copy", "copy-item", "mv",
@@ -67,6 +67,28 @@ def anilan_belgeler(ileti: str) -> list:
     return [a.strip('"') for a in anilan if belge_mi(a)]
 
 
+HAZIR_ILETI_SINIRI = 600
+
+
+def anma_iletisi(belgeler: list, ileti: str) -> str:
+    """@ ile anılan belge yüzünden durdurulan iletinin açıklaması (08.12.2026): kullanıcıya iki kolay yol ve iletinin
+    @ işaretleri kaldırılmış, kopyalanıp gönderilmeye hazır hâli gösterilir. İleti uzunsa hazır hâli yazılmaz."""
+    adlar = ", ".join(os.path.basename(b) for b in belgeler)
+    metin = (f"Kişisel Veri Maskeleme: ileti gönderilmedi; eklenen belge ({adlar}) maskelenmeden gidecekti.\n"
+             "Yeniden gönderirken iki yoldan birini kullanın:\n"
+             "1) İletiyi düzenleyin ve belge adının başındaki @ işaretini silin (yalnız dosya yolu kalsın); "
+             "belge maskelenerek okunur.\n"
+             "2) Ya da belgeyi masaüstündeki Kişisel Veri Maskeleme programına sürükleyin ve çıkan temiz kopyayı "
+             "ekleyin.")
+    hazir = ileti
+    for b_ in belgeler:
+        hazir = hazir.replace('@"' + b_ + '"', '"' + b_ + '"').replace("@" + b_, b_)
+    hazir = hazir.strip()
+    if hazir != ileti.strip() and len(hazir) <= HAZIR_ILETI_SINIRI and "@" + belgeler[0] not in hazir:
+        metin += "\nBirinci yol için hazır ileti (kopyalayıp gönderin):\n" + hazir
+    return metin
+
+
 def karar(girdi: dict):
     """Kanca girdisine göre (stdout metni, çıkış kodu); geçişte (None, 0)."""
     olay = girdi.get("hook_event_name")
@@ -74,9 +96,7 @@ def karar(girdi: dict):
         belgeler = anilan_belgeler(girdi.get("prompt") or "")
         if not belgeler:
             return None, 0
-        neden = ("Kişisel Veri Maskeleme: @ ile anılan belge asıl hâliyle sohbete eklenirdi ("
-                 + ", ".join(os.path.basename(b) for b in belgeler) + "). İletiyi @ olmadan, yalnız dosya yolunu yazarak "
-                 "gönderin; içerik maskeli_oku aracıyla maskelenerek okunur.")
+        neden = anma_iletisi(belgeler, girdi.get("prompt") or "")
         return json.dumps({"decision": "block", "reason": neden}, ensure_ascii=False), 0
     if olay != "PreToolUse":
         return None, 0
@@ -99,8 +119,10 @@ def karar(girdi: dict):
 # --- Antigravity (agy) -------------------------------------------------------------------------------------------
 # Antigravity sıfırdan farklı çıkış kodunu yok sayar ve aracı çalıştırır. Bu yüzden kanca her durumda 0 ile çıkar ve
 # kararı stdout'a JSON olarak yazar; bozuk girdide ve hatada karar rettir.
-AGY_ILETI = ("Kişisel Veri Maskeleme: @ ile anılan belge asıl hâliyle sohbete eklenirdi ({ad}). İletiyi @ olmadan, yalnız "
-             "dosya yolunu yazarak gönderin; içerik maskeli_oku aracıyla maskelenerek okunur.")
+AGY_ILETI = ("Kişisel Veri Maskeleme: ileti gönderilmedi; eklenen belge ({ad}) maskelenmeden gidecekti. "
+             "Ya iletiyi düzenleyip belge adının başındaki @ işaretini silin (yalnız dosya yolu kalsın; belge "
+             "maskelenerek okunur) ya da belgeyi masaüstündeki Kişisel Veri Maskeleme programına sürükleyip çıkan "
+             "temiz kopyayı ekleyin.")
 
 
 def agy_ret(tur: str, neden: str) -> dict:

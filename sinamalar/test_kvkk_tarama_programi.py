@@ -1370,3 +1370,74 @@ def test_surum_kurulum_eksigini_donus_koduyla_bildirir():
     r = _komut("--surum")
     assert m.SURUM in r.stdout
     assert r.returncode == (1 if kurulum_eksigi() else 0)
+
+
+_EXCEL_ANA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+_EXCEL_TUR = {".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+              ".xltx": "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
+              ".xltm": "application/vnd.ms-excel.template.macroEnabled.main+xml"}
+
+
+def _excel_turevi(hedef: Path, makro: bool = False) -> Path:
+    """Uydurma kişi listesi taşıyan Excel kitabını hedefin uzantısına göre (makrolu kitap, şablon, makrolu şablon)
+    içerik türü değiştirilerek üretir; makro istenirse sahte bir makro kabı eklenir."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Adı Soyadı", "T.C. Kimlik No", "Tutar"])
+    ws.append([KISI, TC["govde"], 1250])
+    duz = hedef.with_name(hedef.stem + "_duz.xlsx")
+    wb.save(duz)
+    with zipfile.ZipFile(duz) as g, zipfile.ZipFile(hedef, "w", zipfile.ZIP_DEFLATED) as c:
+        for n in g.namelist():
+            v = g.read(n)
+            if n == "[Content_Types].xml":
+                v = v.replace(_EXCEL_ANA.encode(), _EXCEL_TUR[hedef.suffix].encode())
+                if makro:
+                    v = v.replace(b"</Types>", b'<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>')
+            if makro and n == "xl/_rels/workbook.xml.rels":
+                v = v.replace(b"</Relationships>", b'<Relationship Id="rId99" Type="http://schemas.microsoft.com/office/'
+                                                   b'2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>')
+            c.writestr(n, v)
+        if makro:
+            c.writestr("xl/vbaProject.bin", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 504)
+    duz.unlink()
+    return hedef
+
+
+@pytest.mark.parametrize("ad,makro", [("liste.xlsm", True), ("sablon.xltx", False), ("sablon.xltm", True)])
+def test_excel_sablonu_ve_makrolu_kitap(dizin, ad, makro):
+    """08.12.2026: Excel şablonu (.xltx, .xltm) ve makrolu kitap sıradan Excel gibi maskelenir; çıktı her zaman makrosuz
+    .xlsx olur, makro kabı çıktıya geçmez."""
+    r, c = calistir(_excel_turevi(dizin["kaynak"] / ad, makro), dizin)
+    assert r["durum"] == "tamam", r
+    assert [x.suffix for x in c] == [".xlsx"]
+    sizinti_yok(c, ["govde"])
+    with zipfile.ZipFile(c[0]) as z:
+        assert not any("vbaProject" in n for n in z.namelist())
+        assert _EXCEL_ANA.encode() in z.read("[Content_Types].xml")
+
+
+def test_ikili_excel_reddedilir(dizin):
+    """.xlsb (ikili Excel) okunamaz: uzantısı değiştirilmiş olsa da reddedilir, ileti ne yapılacağını söyler."""
+    y = _excel_turevi(dizin["kaynak"] / "liste.xlsm").rename(dizin["kaynak"] / "liste.xlsb")
+    r, c = calistir(y, dizin)
+    assert r["durum"] == "red" and not c
+    assert ".xlsx" in r["sebep"][0] and ".xlsb" in r["sebep"][0]
+
+
+def test_eyp_paketinde_makrolu_excel_ve_sablon_acilir(dizin):
+    """e-Yazışma paketinin eki makrolu Excel ya da Excel şablonu ise paketten çıkarılır ve maskelenir (önce ek sessizce
+    atlanıyor, paketten yalnız üst yazı çıkıyordu)."""
+    paket = dizin["kaynak"] / "Evrak.eyp"
+    with zipfile.ZipFile(paket, "w") as z:
+        z.writestr("UstYazi/ustyazi.txt", "Üst yazı. Ekte liste sunulmuştur.")
+        for sira, (ad, makro) in enumerate([("liste.xlsm", True), ("sablon.xltx", False), ("sablon.xltm", True)], 1):
+            z.write(_excel_turevi(dizin["kaynak"] / ad, makro), f"Ekler/ek{sira}{Path(ad).suffix}")
+    acilan = m.dosyalari_ac([str(paket)])
+    assert [Path(a).suffix for a in acilan] == [".txt", ".xlsm", ".xltx", ".xltm"]
+    for a in acilan[1:]:
+        r, c = calistir(a, dizin)
+        assert r["durum"] == "tamam", r
+        sizinti_yok(c, ["govde"])
+    m._eyp_gecici_sil()
