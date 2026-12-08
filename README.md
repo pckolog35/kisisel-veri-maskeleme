@@ -22,7 +22,16 @@ Hangi yapay zekâ aracını kullandığınız fark etmez. Dosyayı doğrudan soh
 Ekran görüntülü anlatım: [Hızlı başlangıç](belgeler/HIZLI-BASLANGIC.md). Paket dijital imzalı değildir, Windows
 SmartScreen uyarabilir; zip dosyasının SHA-256 özetini sürüm sayfasındaki değerle karşılaştırın.
 
-## Yapay zekâ ajanıyla kullanım: Claude Code, Gemini CLI, Codex, Cursor, Copilot
+## Sohbet uygulamalarında kullanım: Gemini, ChatGPT, Claude (web, masaüstü sohbeti, telefon)
+
+Sohbet uygulaması bilgisayarınızda program çalıştıramaz; eklediğiniz dosya olduğu gibi karşı tarafa gider. Bu yüzden
+sıra şudur: belgeyi önce bu programda maskeleyin, temiz kopyayı gözle okuyun, sohbete temiz kopyayı ekleyin.
+
+Gem (Gemini), özel GPT (ChatGPT) ya da proje talimatı maskeleme yapmaz: bunlar hizmetin sunucusunda çalışan talimat
+metinleridir, belgeyi ancak yüklendikten sonra görürler. "Önce maskele" diyen bir Gem'e asıl belgeyi yüklemek, belgeyi
+maskesiz göndermek demektir. Bu depo böyle bir Gem ya da özel GPT sunmaz.
+
+## Yapay zekâ ajanıyla kullanım: Claude Code, Antigravity, Gemini CLI, Codex, Cursor, Copilot
 
 Claude Code, Codex, Cursor gibi bilgisayarınızdaki dosyayı kendisi okuyan bir ajan kullanıyorsanız belgeyi elle
 maskelemeniz gerekmez: ajana dosyanın **yolunu** yazarsınız, ajan belgeyi bu programla maskeletir ve yalnız maskeli metni okur.
@@ -31,7 +40,8 @@ maskelemeniz gerekmez: ajana dosyanın **yolunu** yazarsınız, ajan belgeyi bu 
 |---|---|---|
 | **Claude Code** | Bu depo eklenti olarak | Kanca, asıl belgenin Read ya da kabuk komutuyla okunmasını **durdurur**; `maskeli_oku` aracı yalnız maskeli metni verir; skill Claude'a önce maskelemesini söyler |
 | **Claude Desktop** | `maskeli_oku` yerel MCP sunucusu | Belgeyi bu bilgisayarda maskeler, Claude'a yalnız maskeli metni verir |
-| **Gemini CLI** | Bu depo uzantı olarak | İlke kuralları belge uzantılı dosyanın okunmasını **reddeder**, belge adı geçen kabuk komutunu size sorar; `maskeli_oku` aracı yalnız maskeli metni verir. Gerçek kurulumla sınanmadı |
+| **Gemini CLI** | Bu depo uzantı olarak | İlke kuralları belge uzantılı dosyanın okunmasını **reddeder**, belge adı geçen kabuk komutunu size sorar; `maskeli_oku` aracı yalnız maskeli metni verir. Kurulum, sunucu bağlantısı ve araç çağrısı Gemini CLI 0.72.1 ile Windows'ta sınandı; Google 18.06.2026'dan beri bireysel hesaplara (ücretsiz, AI Pro, AI Ultra) Gemini CLI'de hizmet vermiyor, uzantı API anahtarı ya da kurumsal Gemini Code Assist lisansıyla kullanılır; ilke kurallarının canlı oturumda belge okumayı reddettiği bu yüzden sınanamadı |
+| **Antigravity** (CLI, uygulama, IDE) | Bu depo eklenti olarak | Kanca, belge uzantılı dosyanın `read_file` ile ve belge okuyan komutun `run_command` ile çalışmasını **durdurur**, `@` ile anılan belgede iletiyi durdurur; `maskeli_oku` aracı yalnız maskeli metni verir. Antigravity hata veren kancayı yok sayar: Python yoksa kanca yine durdurur. Antigravity CLI 1.5.26 ile Windows'ta canlı oturumda sınandı: `agy plugin validate` geçti, eklenti kuruldu, kanca `read_file` ve `run_command` ile belge okumayı ve `@` ile anılan belgede iletiyi durdurdu, `maskeli_oku` maskeli metni verdi. macOS ve Linux'ta sınanmadı |
 | **Codex** | Bu depo eklenti olarak | Kanca, belge okuyan kabuk komutunu **durdurur** (Python yoksa da durur); `maskeli_oku` aracı yalnız maskeli metni verir. Gerçek kurulumla sınanmadı |
 | **Cursor** | Bu depo eklenti olarak ya da elle | Kural Cursor'a önce maskeletmesini söyler, `maskeli_oku` aracı maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; sınanmadı |
 | **GitHub Copilot** | `ajan/AGENTS.md` kuralı ve `maskeli_oku` MCP sunucusu | Kural ajana önce maskeletmesini söyler, araç maskeli metni verir. Kanca yoktur, asıl belgenin okunmasını durdurmaz; sınanmadı |
@@ -55,6 +65,12 @@ Gemini CLI uzantısı (bilgisayarda `git` de bulunmalıdır):
 gemini extensions install https://github.com/pckolog35/kisisel-veri-maskeleme
 ```
 
+Antigravity eklentisi (Gemini'yi bireysel hesapla kullananlar için; bilgisayarda `git` de bulunmalıdır):
+
+```
+agy plugin install https://github.com/pckolog35/kisisel-veri-maskeleme
+```
+
 Codex eklentisi:
 
 ```
@@ -62,7 +78,9 @@ codex plugin marketplace add pckolog35/kisisel-veri-maskeleme
 codex plugin add kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 
-Claude Desktop, Cursor ve GitHub Copilot için kurulum birkaç satırlık ayar dosyasıdır: [Claude Desktop](belgeler/YAPAY-ZEKA-ARACLARI.md#claude-desktop) · [Cursor](belgeler/YAPAY-ZEKA-ARACLARI.md#cursor-eklentisi) · [GitHub Copilot ve elle kurulum](belgeler/YAPAY-ZEKA-ARACLARI.md#öteki-kod-ajanları). Kurduktan sonra ajana belgenin yolunu yazmanız yeter: "`ham/dilekce.docx` dosyasını maskele ve özetle".
+Claude Desktop (Windows): [Sürümler sayfasından](../../releases/latest) `.mcpb` dosyasını indirip çift tıklayın; Python ve ayar dosyası gerekmez. Paket resmî `mcpb` aracıyla doğrulanmıştır; Claude Desktop'ın kurulum penceresiyle sınanmamıştır.
+
+Claude Desktop'ta elle kurulum, Cursor ve GitHub Copilot için kurulum birkaç satırlık ayar dosyasıdır: [Claude Desktop](belgeler/YAPAY-ZEKA-ARACLARI.md#claude-desktop) · [Cursor](belgeler/YAPAY-ZEKA-ARACLARI.md#cursor-eklentisi) · [GitHub Copilot ve elle kurulum](belgeler/YAPAY-ZEKA-ARACLARI.md#öteki-kod-ajanları). Kurduktan sonra ajana belgenin yolunu yazmanız yeter: "`ham/dilekce.docx` dosyasını maskele ve özetle".
 
 ## Örnek
 
@@ -138,7 +156,7 @@ Offline personal data (PII) masking for Turkish documents, on Windows. It masks 
 names and addresses in Word, Excel, PowerPoint, PDF, UYAP (UDF), scanned images (OCR) and text **before** you share them with ChatGPT,
 Claude, Gemini or any other LLM. Rule-based: no AI model, no network, no telemetry. PDF and image redaction output is masked
 text with consistent numbered labels (`[KİŞİ#1]`, `[DAVACI#1]`). Masked output is not anonymous data, detection is not guaranteed, and the program alone does not provide compliance
-with KVKK (Turkish data protection law) or the GDPR. Always review the result. Also ships as a **Claude Code plugin** (a hook that blocks reading the original file, plus a local `maskeli_oku` MCP tool that returns only masked text; dependencies install themselves), a **Gemini CLI extension**, a **Codex plugin**, a Cursor plugin manifest, an **Agent Skill**, and AGENTS.md rules for GitHub Copilot and other coding agents. The Gemini, Codex and Cursor packages have not been tested on real installs. MIT licensed; interface in Turkish.
+with KVKK (Turkish data protection law) or the GDPR. Always review the result. Also ships as a **Claude Code plugin** (a hook that blocks reading the original file, plus a local `maskeli_oku` MCP tool that returns only masked text; dependencies install themselves), a **Gemini CLI extension**, a **Codex plugin**, a Cursor plugin manifest, an **Agent Skill**, and AGENTS.md rules for GitHub Copilot and other coding agents. A one-file **Claude Desktop bundle** (.mcpb, Windows) is on the releases page. The Gemini extension was installed and its tool called on a real Gemini CLI; its deny policy could not be tested in a live session because Google no longer serves individual accounts in Gemini CLI (API key or enterprise licence required). An **Antigravity plugin** (hook, MCP tool, rule) is included; its hook commands were run through cmd.exe as Antigravity does on Windows; the plugin passes `agy plugin validate` and installs on Antigravity CLI 1.5.26, and in a live session on Windows the hook blocked document reads and `@` mentions while `maskeli_oku` returned masked text. Not tested on macOS or Linux. The Codex and Cursor packages have not been tested on real installs. MIT licensed; interface in Turkish.
 
 ## Daha fazlası
 

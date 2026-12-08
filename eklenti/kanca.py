@@ -4,7 +4,8 @@ Kişisel Veri Maskeleme Claude Code kancası: belgenin asıl hâlinin sohbete ok
 - Çıktı: belge uzantılı asıl dosya okunacaksa ret ve sebep (maskeli_oku aracını kullan); başka her durumda sessiz geçiş
 - Kullanım: python -I eklenti/kanca.py   (eklentinin hooks/hooks.json dosyası çağırır)
   Ek uzantı: KISISEL_VERI_MASKELEME_UZANTI=".txt;.md" ortam değişkeni (varsayılan listeye eklenir)
-Son güncelleme: 2026-11-28
+  Antigravity: python -I eklenti/kanca.py --agy arac|ileti   (kökteki hooks.json çağırır; her durumda karar JSON'u basar)
+Son güncelleme: 2026-12-08
 """
 import json
 import os
@@ -60,12 +61,17 @@ def komut_okur_mu(komut: str) -> list:
     return []
 
 
+def anilan_belgeler(ileti: str) -> list:
+    """İletide @ ile anılan belge uzantılı dosyalar."""
+    anilan = [m.group(1) for m in re.finditer(r"(?:^|\s)@(\"[^\"]+\"|\S+)", ileti)]
+    return [a.strip('"') for a in anilan if belge_mi(a)]
+
+
 def karar(girdi: dict):
     """Kanca girdisine göre (stdout metni, çıkış kodu); geçişte (None, 0)."""
     olay = girdi.get("hook_event_name")
     if olay == "UserPromptSubmit":
-        anilan = [m.group(1) for m in re.finditer(r"(?:^|\s)@(\"[^\"]+\"|\S+)", girdi.get("prompt") or "")]
-        belgeler = [a.strip('"') for a in anilan if belge_mi(a)]
+        belgeler = anilan_belgeler(girdi.get("prompt") or "")
         if not belgeler:
             return None, 0
         neden = ("Kişisel Veri Maskeleme: @ ile anılan belge asıl hâliyle sohbete eklenirdi ("
@@ -90,7 +96,60 @@ def karar(girdi: dict):
                       ensure_ascii=False), 0
 
 
+# --- Antigravity (agy) -------------------------------------------------------------------------------------------
+# Antigravity sıfırdan farklı çıkış kodunu yok sayar ve aracı çalıştırır. Bu yüzden kanca her durumda 0 ile çıkar ve
+# kararı stdout'a JSON olarak yazar; bozuk girdide ve hatada karar rettir.
+AGY_ILETI = ("Kişisel Veri Maskeleme: @ ile anılan belge asıl hâliyle sohbete eklenirdi ({ad}). İletiyi @ olmadan, yalnız "
+             "dosya yolunu yazarak gönderin; içerik maskeli_oku aracıyla maskelenerek okunur.")
+
+
+def agy_ret(tur: str, neden: str) -> dict:
+    if tur == "ileti":
+        return {"injectSteps": [{"errorMessage": {"userMessage": neden}}], "terminationBehavior": "terminate"}
+    return {"decision": "deny", "reason": neden}
+
+
+def karar_agy(tur: str, girdi: dict) -> dict:
+    """Antigravity kanca girdisine göre stdout'a yazılacak karar. tur: 'arac' (PreToolUse) ya da 'ileti' (PreInvocation)."""
+    if tur == "ileti":
+        belgeler = anilan_belgeler(girdi.get("lastUserInput") or "")
+        if not belgeler:
+            return {}
+        return agy_ret(tur, AGY_ILETI.format(ad=", ".join(os.path.basename(b) for b in belgeler)))
+    cagri = girdi.get("toolCall")
+    if not isinstance(cagri, dict) or not isinstance(cagri.get("args", {}), dict):
+        return agy_ret(tur, "Kişisel Veri Maskeleme kancası araç çağrısını okuyamadı; araç durduruldu.")
+    arac, giris = cagri.get("name"), cagri.get("args") or {}
+    metinler = [v for v in giris.values() if isinstance(v, str)]
+    if arac == "read_file":
+        if not metinler:        # yol alanı yoksa neyin okunacağı bilinemez
+            return agy_ret(tur, "Kişisel Veri Maskeleme kancası okunacak dosyanın yolunu bulamadı; araç durduruldu.")
+        belgeler = [v for v in metinler if belge_mi(v)]
+    elif arac == "run_command":
+        belgeler = [b for v in metinler for b in komut_okur_mu(v)]
+    else:
+        return {"decision": "allow"}
+    if not belgeler:
+        return {"decision": "allow"}
+    ad = ", ".join(sorted({os.path.basename(b.replace("\\", "/")) for b in belgeler}))
+    return agy_ret(tur, YONLENDIR.format(ad=ad))
+
+
+def ana_agy(tur: str) -> int:
+    try:
+        girdi = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace") or "null")
+        if not isinstance(girdi, dict):
+            raise ValueError
+        sonuc = karar_agy(tur, girdi)
+    except Exception as e:      # okunamayan girdi ve kanca hatası açık bırakmaz
+        sonuc = agy_ret(tur, f"Kişisel Veri Maskeleme kancası çalışmadı ({e.__class__.__name__}); işlem durduruldu.")
+    sys.stdout.buffer.write(json.dumps(sonuc, ensure_ascii=True).encode("ascii"))
+    return 0
+
+
 def ana() -> int:
+    if "--agy" in sys.argv:
+        return ana_agy("ileti" if sys.argv[-1] == "ileti" else "arac")
     try:
         girdi = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace") or "{}")
     except ValueError:          # okunamayan girdi de açık bırakmaz: neye izin verildiği bilinemez

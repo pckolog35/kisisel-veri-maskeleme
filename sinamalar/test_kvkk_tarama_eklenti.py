@@ -203,6 +203,28 @@ def test_mcp_cozumlenemeyen_ileti():
     s.kapat()
 
 
+def test_claude_desktop_paketi_bildirimi():
+    """.mcpb bildirimi: zorunlu alanlar tam, sunucu paketin kendi Python'uyla ve yalıtık başlar, araç adı sunucuyla aynı."""
+    yol = PROG / "paketle.py"
+    if not yol.is_file():
+        pytest.skip("paketleyici yok")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("paketle_mcpb_sinama", yol)
+    paketle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(paketle)
+    b = paketle.mcpb_bildirimi("1.2.3")
+    assert {"manifest_version", "name", "version", "description", "author", "server"} <= set(b)
+    assert b["version"] == "1.2.3" and b["author"]["name"] and b["license"] == "MIT"
+    c = b["server"]["mcp_config"]
+    assert c["command"] == "${__dirname}/python/python.exe"            # sistemdeki Python'a güvenilmez
+    assert c["args"] == ["-I", "${__dirname}/" + b["server"]["entry_point"]]
+    assert c["env"] == {"KISISEL_VERI_MASKELEME_KURULUM": "0"}         # paket hiçbir şey indirmez
+    assert (PROG / b["server"]["entry_point"]).is_file()
+    assert [t["name"] for t in b["tools"]] == ["maskeli_oku"]
+    assert b["compatibility"]["platforms"] == ["win32"]                 # içindeki Python Windows içindir
+    assert "anonim" in b["long_description"] and "KVKK uyumu sağlamaz" in b["long_description"]
+
+
 def test_eklenti_bildirimleri(tmp_path):
     """Paketleyicinin yazdığı plugin.json sürümü programla aynıdır; kanca ve sunucu yolları eklenti kökünden."""
     yol = PROG / "paketle.py"
@@ -500,3 +522,90 @@ def test_sunucu_acilisi_kurulumu_sessizce_baslatir(kur_ortami, capsys, monkeypat
     kur.sunucu_acilisi()
     kur.sunucu_acilisi()                                  # kilit canlı: ikinci kez başlamaz
     assert baslatilan == [1] and capsys.readouterr().out == ""
+
+
+# ================================================================== Antigravity
+def _agy(tur: str, girdi, ham: bytes = None):
+    """Kancayı Antigravity'nin çağırdığı gibi çalıştırır: (stdout JSON, çıkış kodu)."""
+    p = subprocess.run([sys.executable, "-I", str(PROG / "eklenti" / "kanca.py"), "--agy", tur],
+                       input=ham if ham is not None else json.dumps(girdi).encode(), capture_output=True, timeout=30)
+    return json.loads(p.stdout), p.returncode
+
+
+def _agy_arac(ad: str, args: dict) -> dict:
+    return {"hookEventName": "PreToolUse", "toolCall": {"id": "1", "name": ad, "args": args}, "stepIdx": 0}
+
+
+@pytest.mark.parametrize("ad, args, karar", [
+    ("read_file", {"Path": r"C:\is\dilekce.docx"}, "deny"), ("read_file", {"Path": "/ev/a/tarama.JPG"}, "deny"),
+    ("read_file", {"Path": r"C:\kod\ana.py"}, "allow"), ("read_file", {"path": "rapor.pdf"}, "deny"),
+    ("read_file", {"StartLine": 1}, "deny"),                       # yol alanı yoksa neyin okunacağı bilinemez
+    ("run_command", {"CommandLine": "type ham\\rapor.pdf", "WaitMsBeforeAsync": 500}, "deny"),
+    ("run_command", {"CommandLine": "git status"}, "allow"), ("run_command", {"CommandLine": "ls ham/rapor.pdf"}, "allow"),
+    ("write_file", {"Path": "not.docx", "Content": "x"}, "allow"),
+])
+def test_antigravity_kancasi_arac(ad, args, karar):
+    cikti, kod = _agy("arac", _agy_arac(ad, args))
+    assert kod == 0 and cikti["decision"] == karar
+    if karar == "deny":
+        assert cikti["reason"]
+
+
+def test_antigravity_kancasi_at_anmasi():
+    cikti, kod = _agy("ileti", {"hookEventName": "PreInvocation", "lastUserInput": "@ham/dilekce.docx özetle"})
+    assert kod == 0 and cikti["terminationBehavior"] == "terminate"
+    assert "dilekce.docx" in cikti["injectSteps"][0]["errorMessage"]["userMessage"]
+    assert _agy("ileti", {"hookEventName": "PreInvocation", "lastUserInput": "ham/dilekce.docx dosyasını maskele"}) == ({}, 0)
+
+
+@pytest.mark.parametrize("ham", [b"{bozuk", b"", b"[1, 2]", b'{"toolCall": "metin"}', b'{"toolCall": {"name": "read_file", "args": 5}}'])
+def test_antigravity_kancasi_acik_birakmaz(ham):
+    """Antigravity sıfırdan farklı çıkış kodunu yok sayar: kanca bozuk girdide de 0 ile çıkar ve ret kararı basar."""
+    cikti, kod = _agy("arac", None, ham)
+    assert kod == 0 and cikti["decision"] == "deny"
+    if ham in (b"{bozuk", b"", b"[1, 2]"):
+        cikti, kod = _agy("ileti", None, ham)
+        assert kod == 0 and cikti["terminationBehavior"] == "terminate"
+
+
+def test_antigravity_eklenti_dosyalari():
+    """hooks.json: her olayda önce düz komut (her kabukta çalışır), sonra Python yoksa sabit ret basan zincir.
+    Sabit ret dosyaları geçerli JSON'dur ve yalnız ASCII taşır (cmd `type` ile basıldığında bozulmaz)."""
+    h = json.loads(_depo_dosyasi("hooks.json").read_text(encoding="utf-8"))
+    assert list(h) == ["kisisel-veri-maskeleme"]
+    grup = h["kisisel-veri-maskeleme"]
+    assert set(grup) == {"PreToolUse", "PreInvocation"}
+    assert grup["PreToolUse"][0]["matcher"] == "read_file|run_command"
+    for tur, isleyiciler in (("arac", grup["PreToolUse"][0]["hooks"]), ("ileti", grup["PreInvocation"])):
+        duz = f"python -I eklenti/kanca.py --agy {tur}"
+        assert [k["command"] for k in isleyiciler] == [
+            duz, f"{duz} || python3 -I eklenti/kanca.py --agy {tur} || cat eklenti/agy-ret-{tur}.json || "
+                 f"type eklenti\\agy-ret-{tur}.json"]
+        ham = (PROG / "eklenti" / f"agy-ret-{tur}.json").read_bytes()
+        assert ham.isascii() and b"\n" not in ham
+        sabit = json.loads(ham)
+        assert sabit.get("decision") == "deny" if tur == "arac" else sabit["terminationBehavior"] == "terminate"
+    mcp = json.loads(_depo_dosyasi("mcp_config.json").read_text(encoding="utf-8"))
+    assert mcp == {"mcpServers": {"maskeleme": {"command": "python", "args": ["${PLUGIN_ROOT}/eklenti/sunucu.py"]}}}
+    kural = _depo_dosyasi("rules", "GEMINI.md").read_text(encoding="utf-8")
+    assert "maskeli_oku" in kural and "read_file" in kural and "anonim sayılmaz" in kural
+
+
+def test_antigravity_bildirimi():
+    """plugin.json yalnız resmî şemadaki alanları taşır (şema bilinmeyen alanı reddeder)."""
+    yol = PROG / "paketle.py"
+    if not yol.is_file():
+        pytest.skip("paketleyici yok")
+    import importlib.util
+    import tempfile
+    spec = importlib.util.spec_from_file_location("paketle_agy_sinama", yol)
+    paketle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(paketle)
+    with tempfile.TemporaryDirectory() as d:
+        paketle.eklenti_bildirimleri(Path(d))
+        b = json.loads((Path(d) / ".antigravity-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert set(b) <= {"$schema", "name", "displayName", "description", "version", "disabled", "logo", "suggestedPrompts",
+                      "skills", "author", "homepage", "repository", "license", "keywords"}
+    assert b["name"] == "kisisel-veri-maskeleme" and b["version"] == m.SURUM and len(b["suggestedPrompts"]) <= 3
+    assert all(k == k.lower() and k.isascii() for k in b["keywords"])
+    assert b["author"]["url"].startswith("https://") and b["homepage"].startswith("https://")

@@ -83,6 +83,29 @@ Bilinen sınırlar:
   tutulur ve o klasör izin ayarından okumaya kapatılır.
 - Ek uzantı korumak için `KISISEL_VERI_MASKELEME_UZANTI=".txt;.md"` tanımlanabilir.
 
+## Antigravity eklentisi
+
+Google, Gemini CLI'yi bireysel hesaplara kapattıktan sonra yerine Antigravity'yi (CLI, uygulama, IDE) koydu. Depo aynı zamanda bir Antigravity eklentisidir (bilgisayarda `git` ve Python 3.10 ya da üstü bulunmalıdır):
+
+```
+agy plugin install https://github.com/pckolog35/kisisel-veri-maskeleme
+```
+
+| Parça | Ne yapar |
+|---|---|
+| `maskeli_oku` aracı (`mcp_config.json`) | Belgeyi bu bilgisayarda maskeler, Antigravity'ye yalnız maskeli metni verir |
+| Kanca (`hooks.json`) | Belge uzantılı dosyanın `read_file` ile okunmasını ve belge okuyan `run_command` komutunu durdurur; `@` ile anılan belgede iletiyi modele gitmeden durdurur |
+| Kural (`rules/GEMINI.md`) | Ajana belgeyi önce maskelemesini söyler |
+
+Sınırları:
+
+- Antigravity, hata veren kancayı yok sayar ve aracı çalıştırır. Kanca bu yüzden bozuk girdide de ret kararı basar. Python bulunamazsa cmd ve sh kabuklarında sabit bir ret yanıtı basılır: dosya okuma, komut çalıştırma ve ileti durur, Python kurmanız ya da eklentiyi kapatmanız (`agy plugin disable kisisel-veri-maskeleme`) istenir. Antigravity Windows'ta kanca komutunu cmd.exe ile çalıştırır (kendi sürüm notları); zincir bu kabukta ve sh'de çalışır. Kanca 30 saniyelik süre sınırını aşarsa Antigravity onu da yok sayar.
+- Kanca yalnız `read_file` ve `run_command` araçlarını görür. Tarayıcı, alt ajan ya da başka bir MCP sunucusu üzerinden okunan belgeyi durdurmaz.
+- Antigravity CLI 1.5.26 ile Windows'ta canlı oturumda sınandı: `agy plugin validate` geçti, eklenti kuruldu, kanca `read_file` ve `run_command` ile belge okumayı ve `@` ile anılan belgede iletiyi durdurdu, `maskeli_oku` maskeli metni verdi. macOS ve Linux'ta sınanmadı.
+- Gözetimsiz kipte (`agy -p`) Antigravity MCP aracı için izin soramaz ve `maskeli_oku` çağrısını reddeder; belge yine okunmaz. Bu kipte aracı kullanmak için ayarlarda MCP izni tanımlamanız gerekir. Etkileşimli oturumda izin ekranda sorulur.
+- `agy plugin validate` üç uyarı verir, üçü de beklenen durumdur: kökteki `.mcp.json` ve `GEMINI.md` öteki araçların dosyalarıdır, Antigravity'de yüklenmez; araç adı ön eki uzundur (`mcp_kisisel-veri-maskeleme_maskeleme_`), `maskeli_oku` adı sınıra sığar. `--strict` ile doğrulama bu uyarılar yüzünden başarısız görünür.
+- `rules/` klasöründeki Cursor kural dosyası Antigravity'de de kural olarak yüklenir; içeriği aynı kuraldır.
+
 ## Gemini CLI uzantısı
 
 Depo aynı zamanda bir Gemini CLI uzantısıdır. Tek komutla kurulur (bilgisayarda `git` bulunmalıdır):
@@ -103,7 +126,7 @@ kurulur (Claude Code eklentisindeki tabloyla aynı); kurulum bitene kadar araç 
 
 Bilinen sınırlar:
 
-- Uzantı kural dosyalarıyla ve kaynak kod okunarak hazırlanmıştır; Gemini CLI üzerinde gerçek kurulumla sınanmamıştır.
+- Kurulum, sunucu bağlantısı ve araç çağrısı Gemini CLI 0.72.1 ile Windows'ta sınandı; Google 18.06.2026'dan beri bireysel hesaplara (ücretsiz, AI Pro, AI Ultra) Gemini CLI'de hizmet vermiyor, uzantı API anahtarı ya da kurumsal Gemini Code Assist lisansıyla kullanılır; ilke kurallarının canlı oturumda belge okumayı reddettiği bu yüzden sınanamadı. Bireysel hesapla Gemini kullananlar için aşağıdaki Antigravity eklentisi vardır.
 - Kabuk komutu reddedilmez, size sorulur: onaylarsanız komut belgeyi okuyabilir. Kendi ayarınızdaki bir izin kuralı
   uzantının kuralından önce gelir.
 - Arama araçları (`grep_search`) metin biçimli belgelerin (CSV, e-posta) içinden satır getirebilir. Kesin ayrım için
@@ -150,7 +173,17 @@ doğrulanmış olandır. Kesin ayrım için asıl belgeleri ayrı klasörde tutu
 
 ## Claude Desktop
 
-Claude Desktop eklenti kancası çalıştırmaz; yalnız `maskeli_oku` aracı eklenir. `%APPDATA%\Claude\claude_desktop_config.json`
+Claude Desktop eklenti kancası çalıştırmaz; yalnız `maskeli_oku` aracı eklenir.
+
+**Windows'ta tek dosyayla kurulum.** [Sürümler sayfasından](../../../releases/latest)
+`Kisisel-Veri-Maskeleme-<sürüm>.mcpb` dosyasını indirin, çift tıklayın ve açılan pencerede kurulumu onaylayın.
+Çift tıklama açmazsa Claude Desktop'ta Ayarlar > Uzantılar bölümüne dosyayı sürükleyin. Python kurmak, paket
+indirmek ve ayar dosyası düzenlemek gerekmez; paket kendi Python'unu ve yazı tanıma motorunu taşır (yaklaşık
+160 MB). Paket imzasızdır; Claude Desktop bunu kurulum penceresinde belirtebilir. Dosyanın SHA-256 özeti sürüm
+sayfasındaki `SHA256SUMS.txt` ile karşılaştırılabilir. Paket resmî `mcpb` aracıyla (2.1.2) doğrulanmış ve
+açılmış, içindeki sunucu boş bir klasörde denenmiştir; Claude Desktop'ın kurulum penceresiyle sınanmamıştır.
+
+**Elle kurulum (macOS, Linux ya da paketi kullanmak istemeyenler).** `%APPDATA%\Claude\claude_desktop_config.json`
 dosyasına şu bölüm yazılır (yol programın klasörüdür), uygulama yeniden başlatılır:
 
 ```json
@@ -202,7 +235,7 @@ GitHub Copilot (`.vscode/mcp.json`; üst anahtar `servers`):
 ```
 
 Ayar dosyalarının yeri ve biçimi araçların kendi belgelerinden alınmıştır, araç sürümüyle değişebilir. `maskeli_oku`
-aracı Claude Code ve Claude Desktop ile sınanmıştır; Gemini CLI ve öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
+aracı Claude Code, Claude Desktop ve Gemini CLI ile sınanmıştır; öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
 masaüstü programında maskeleyip ajana yalnız `maskeli` klasörünü açın.
 
 ## Komutlar

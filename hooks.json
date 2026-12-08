@@ -1,0 +1,33 @@
+{
+  "kisisel-veri-maskeleme": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I eklenti/kanca.py --agy arac",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "timeout": 30,
+            "command": "python -I eklenti/kanca.py --agy arac || python3 -I eklenti/kanca.py --agy arac || cat eklenti/agy-ret-arac.json || type eklenti\\agy-ret-arac.json"
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python -I eklenti/kanca.py --agy ileti",
+        "timeout": 30
+      },
+      {
+        "type": "command",
+        "timeout": 30,
+        "command": "python -I eklenti/kanca.py --agy ileti || python3 -I eklenti/kanca.py --agy ileti || cat eklenti/agy-ret-ileti.json || type eklenti\\agy-ret-ileti.json"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+# Kişisel Veri Maskeleme: belge okuma kuralı
+
+Bu eklenti açıkken belgeler (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, e-posta, fotoğraf ve taranmış belge)
+asıl hâliyle okunmaz. Önce bu bilgisayarda maskelenir, yalnız maskeli metin okunur.
+
+1. Belgenin içeriği gerekiyorsa `maskeli_oku` aracını belgenin yoluyla çağır. `read_file` ya da `run_command` ile
+   asıl belgeyi açma, içeriğini ekrana dökme.
+2. Araç metin vermezse (özel nitelikli veri, okunamayan belge, kurulum sürüyor) sebebi kullanıcıya bildir ve dur;
+   belgeyi başka yoldan okuma, başka yoldan metin çıkarma.
+3. `[KİŞİ#1]`, `[IBAN#1]` gibi etiketleri tahmin edip doldurma.
+4. Maskeli metinde açık kalmış ad ya da numara görürsen yanıtında yineleme; kullanıcıya hangi satırda olduğunu söyle.
+5. Kanca bir okumayı durdurursa aynı belgeyi başka araçla ya da başka komutla okumayı deneme.
+
+Maskeli metin anonim sayılmaz ve kişisel veri olarak kalabilir.

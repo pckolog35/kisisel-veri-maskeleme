@@ -8,10 +8,13 @@
 - **Python yoksa belge açılmaz.** Eskiden Python bulunamayınca kanca hiç çalışmıyor, belge maskelenmeden
   okunabiliyordu. Kanca artık bash ile başlar; Python yoksa belge uzantılı okumayı ve `@` anmasını kendisi durdurur.
 - **Gemini CLI uzantısı.** `gemini extensions install <depo adresi>` ile kurulur: `maskeli_oku` aracı, belge okumayı
-  reddeden ilke kuralları ve bağlam dosyası birlikte gelir. Gerçek kurulumla sınanmamıştır.
+  reddeden ilke kuralları ve bağlam dosyası birlikte gelir. Kurulum, sunucu bağlantısı ve araç çağrısı Gemini CLI 0.72.1 ile Windows'ta sınandı; Google 18.06.2026'dan beri bireysel hesaplara (ücretsiz, AI Pro, AI Ultra) Gemini CLI'de hizmet vermiyor, uzantı API anahtarı ya da kurumsal Gemini Code Assist lisansıyla kullanılır; ilke kurallarının canlı oturumda belge okumayı reddettiği bu yüzden sınanamadı.
+- **Antigravity eklentisi.** `agy plugin install <depo adresi>` ile kurulur: `maskeli_oku` aracı, belge okumayı durduran kanca ve kural birlikte gelir. Kanca bozuk girdide ve Python yokken ret kararı basar. Antigravity CLI 1.5.26 ile Windows'ta canlı oturumda sınandı: `agy plugin validate` geçti, eklenti kuruldu, kanca `read_file` ve `run_command` ile belge okumayı ve `@` ile anılan belgede iletiyi durdurdu, `maskeli_oku` maskeli metni verdi. macOS ve Linux'ta sınanmadı.
 - **Codex eklentisi.** `codex plugin marketplace add` ve `codex plugin add` ile kurulur: belge okuyan kabuk komutunu
   durduran kanca ve `maskeli_oku` aracı birlikte gelir. Kanca çalışamazsa komut yine durur. Gerçek kurulumla
   sınanmamıştır.
+- **Claude Desktop paketi (.mcpb, Windows).** Sürüm sayfasındaki dosya çift tıklanarak kurulur; Python, paket
+  indirme ve ayar dosyası düzenlemesi gerekmez. Paket imzasızdır; resmî `mcpb` aracıyla doğrulanmış, Claude Desktop'ın kurulum penceresiyle sınanmamıştır.
 - **Cursor eklenti bildirimi.** Kural ve `maskeli_oku` aracı tanımı eklendi; Cursor'da kanca yoktur, sınanmamıştır.
 - **Araç kendi paketlerini kurar.** `maskeli_oku` sunucusu Claude Desktop, Cursor, Codex ve Gemini CLI'de de ilk
   açılışta paketleri kendisi kurar; kurulum bitince yeniden başlatma gerekmez.
