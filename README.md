@@ -1,14 +1,14 @@
 # Kişisel Veri Maskeleme
 
-[![Son sürüm](https://img.shields.io/github/v/release/pckolog35/kisisel-veri-maskeleme?label=s%C3%BCr%C3%BCm)](https://github.com/pckolog35/kisisel-veri-maskeleme/releases/latest)
-[![Sınama](https://github.com/pckolog35/kisisel-veri-maskeleme/actions/workflows/sinama.yml/badge.svg)](https://github.com/pckolog35/kisisel-veri-maskeleme/actions/workflows/sinama.yml)
-[![Lisans: MIT](https://img.shields.io/github/license/pckolog35/kisisel-veri-maskeleme?label=lisans)](LICENSE)
-
 **Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz.**
 
 KVKK için veri maskeleme: belgeyi ChatGPT, Claude, Gemini, Copilot gibi bir yapay zekâ aracına vermeden önce TC kimlik
 numarası, IBAN, telefon, ad ve adres gibi kişisel verileri **bilgisayarınızda** maskeleyen, **çevrimdışı (internetsiz)** ve
 **yapay zekâsız** Windows programı. Ücretsizdir, kaynak kodu açıktır (MIT).
+
+[![Son sürüm](https://img.shields.io/github/v/release/pckolog35/kisisel-veri-maskeleme?label=s%C3%BCr%C3%BCm)](https://github.com/pckolog35/kisisel-veri-maskeleme/releases/latest)
+[![Sınama](https://github.com/pckolog35/kisisel-veri-maskeleme/actions/workflows/sinama.yml/badge.svg)](https://github.com/pckolog35/kisisel-veri-maskeleme/actions/workflows/sinama.yml)
+[![Lisans: MIT](https://img.shields.io/github/license/pckolog35/kisisel-veri-maskeleme?label=lisans)](LICENSE)
 
 [English summary](#english)
 
