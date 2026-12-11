@@ -394,8 +394,11 @@ def gorunmez_temizle(s: str) -> str:
 GENEL_EPOSTA = re.compile(r"(?:^|\.)(?:gmail\.com|hotmail\.com|outlook\.com|outlook\.com\.tr|yahoo\.com|yahoo\.com\.tr|icloud\.com"
                           r"|yandex\.com|yandex\.com\.tr|windowslive\.com|live\.com|msn\.com|mynet\.com|proton\.me"
                           r"|protonmail\.com|[a-z0-9-]+\.(?:gov|edu|k12|bel|pol|tsk|av|dr)\.tr|gov\.tr|edu\.tr)$")
-# Serbest e-posta: ayardaki kurum alanları (kurum_alanlari) ile her alanda birim (rol) adresi. Başka kurumun
-# ad.soyad@…gov.tr adresi gerçek kişinin iş adresidir, maskelenir (01.11.2026)
+# Serbest e-posta: ayardaki kurum alanları (kurum_alanlari) ile kamu alanındaki birim (rol) adresi. Başka kurumun
+# ad.soyad@…gov.tr adresi gerçek kişinin iş adresidir, maskelenir (01.11.2026). Rol adresi yalnız kamu alanında açık
+# kalır (11.12.2026): gerçek kişi işletmesinin kendi alan adındaki "satinalma@…" ya da genel sağlayıcıdaki
+# "muhasebe@gmail.com" kişiyi gösterir; alan adından tüzel kişi ile gerçek kişi ayırt edilemediği için maskelenir.
+KAMU_ALANI = re.compile(r"(?:^|\.)(?:gov|edu|k12|bel|pol|tsk)\.tr$")
 ROL_ADRESLERI = {"info", "bilgi", "iletisim", "destek", "basvuru", "evrak", "kep", "yazi", "musterihizmetleri", "detsis",
                  "halklailiskiler", "ik", "insankaynaklari", "satinalma", "muhasebe", "arge", "basin", "sikayet",
                  "cagrimerkezi", "noreply", "ornek", "example", "test", "placeholder"}
@@ -854,7 +857,7 @@ def bulgular(metin: str, ocr: bool = False) -> list:
     for m in RE_EPOSTA.finditer(metin):
         kadi, _, alan = m.group(0).partition("@")
         alan_k = alan.lower()
-        if not any(alan_k == a or alan_k.endswith("." + a) for a in kurum_alanlari()) and not ("." not in kadi and kadi.lower() in ROL_ADRESLERI):
+        if not any(alan_k == a or alan_k.endswith("." + a) for a in kurum_alanlari()) and not ("." not in kadi and kadi.lower() in ROL_ADRESLERI and KAMU_ALANI.search(alan_k)):
             b.append((m.start(), m.end(), "E-POSTA", m.group(0)))
     b += [(m.start(), m.end(), "E-POSTA", m.group(0)) for m in RE_EPOSTA_GIZLI.finditer(metin)]
     if ocr:

@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.3 (11.12.2026)
+
+- **Birim e-posta adresi yalnız kamu alan adında açık kalır.** `bilgi@`, `satinalma@`, `muhasebe@` gibi birim adresleri her alan adında maskelenmeden bırakılıyordu. Şahıs işletmesinin kendi alan adındaki ya da genel sağlayıcıdaki (`muhasebe@gmail.com`) birim adresi kişiyi gösterebilir; alan adından şirket ile şahıs ayırt edilemediği için bu adresler artık maskelenir. Kamu alan adlarındaki (`gov.tr`, `bel.tr`, `edu.tr`, `k12.tr`, `pol.tr`, `tsk.tr`) birim adresleri ve ayardaki kurum alanları eskisi gibi kalır.
+- **Yan taranmış sayfa sınaması.** Düzgün sayfaların arasındaki yan ya da baş aşağı taranmış sayfanın ya doğru okunduğunu ya da okunamayan sayfa olarak bildirildiğini denetleyen kalıcı sınama eklendi. Program kodunda bu konuda değişiklik yoktur.
+
 ### Sürüm 0.29.2 (08.12.2026)
 
 - **Uyarının ikinci yolu düzeltildi.** Yapay zekâ ajanında belge `@` ile eklenince çıkan uyarı "temiz kopyayı ekleyin" diyordu; ajan kancası temiz kopyayı asıl belgeden ayıramadığı için onu da `@` ile durduruyordu. Uyarı artık temiz kopyanın yolunu `@` koymadan yazmayı söyler. Maskeleme kuralları değişmedi.

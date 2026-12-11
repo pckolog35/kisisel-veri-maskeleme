@@ -1183,6 +1183,71 @@ def test_kirmizi_belge_kismi_yoldan_gecmez(dizin):
     assert r["durum"] == "kirmizi" and not ciktilar, r
 
 
+# Düzgün sayfalar yan taranmış sayfayı gizlemez (11.12.2026). Okuma kalitesi belgenin birleşik metniyle ölçülürse iki
+# düzgün sayfa ölçüyü tutturur, yan taranmış üçüncü sayfanın anlamsız okuması "güvenilir" sayılıp çıktıya girer ve o
+# sayfadaki kişisel veri tanınmadan geçer. Programda kapı sayfa bazındadır; bu sınama öyle kalmasını korur.
+_YAZI_SAYFASI = ["Bu yazı kurum ve kuruluşların yıllık izlem çalışması için bu birim tarafından hazırlanmıştır.",
+                 "Yönetmelikte yer alan parasal tutarlar her yıl yeniden değerleme oranı esas alınarak artırılır.",
+                 "Güncellenen tutarlar Bakanlıkça duyurulur ve takip eden yılın başından itibaren uygulanır.",
+                 "Bu itibarla söz konusu tutarlar ekte belirtildiği şekilde güncellenmiştir.",
+                 "Bilgilerini ve gereğini rica ederim."] * 3
+_TUTARLAR = ("16.041.386", "48.124.160")
+_TUTAR_SAYFASI = ["PARASAL TUTARLAR LİSTESİ",
+                  f"Mal ve hizmet alımları için güncellenen tutar {_TUTARLAR[0]} Türk Lirası",
+                  f"Yapım işleri için güncellenen tutar {_TUTARLAR[1]} Türk Lirası",
+                  f"Listeyi hazırlayan personelin adı soyadı: {KISI}", "T.C. Kimlik No: " + TC["pdf_resim"],
+                  "Bu liste kurum ve kuruluşların bilgisi için bu birim tarafından hazırlanmıştır."]
+
+
+def _taranmis_pdf_yonlu(yol, sayfalar):
+    """sayfalar: [(satırlar, açı), …]. Her sayfa A4 görüntüsüdür (150 DPI, metin katmanı yok); açı sayfanın taranma
+    yönüdür (90 ve 270 yan, 180 baş aşağı)."""
+    yazi = ImageFont.truetype(FONT, 24)
+    goruntuler = []
+    for satirlar, aci in sayfalar:
+        img = Image.new("RGB", (1240, 1754), "white")
+        ciz = ImageDraw.Draw(img)
+        for i, s in enumerate(satirlar):
+            ciz.text((90, 140 + 44 * i), s, fill="black", font=yazi)
+        goruntuler.append(img.rotate(aci, expand=True) if aci else img)
+    goruntuler[0].save(yol, "PDF", resolution=150, save_all=True, append_images=goruntuler[1:])
+
+
+@pytest.mark.parametrize("aci", [90, 270, 180])
+def test_duzgun_sayfalar_yan_taranmis_sayfayi_gizlemez(dizin, aci):
+    """İki düzgün sayfa + yan ya da baş aşağı taranmış tutar sayfası: sayfa ya doğru okunur (tutarlar çıktıda, ad ve TC
+    maskeli) ya da açıkça okunamayan sayfa olarak bildirilir; anlamsız okuma çıktıya girmez."""
+    k = dizin["kaynak"] / "yazi.pdf"
+    _taranmis_pdf_yonlu(k, [(_YAZI_SAYFASI, 0), (_YAZI_SAYFASI, 0), (_TUTAR_SAYFASI, aci)])
+    r, ciktilar = calistir(k, dizin)
+    assert r["durum"] in ("tamam", "kismi"), r
+    metin = sizinti_yok(ciktilar, ["pdf_resim"])
+    assert "TAŞDEMİR" not in metin and "yeniden değerleme" in metin
+    if r["durum"] == "tamam":
+        assert all(t in metin for t in _TUTARLAR), "yan sayfa okundu sayıldı ama tutarlar çıktıda yok"
+        assert r["sayim"]["TC"] >= 1
+    else:
+        assert "sayfa 3" in r["eksik"][0] and "[SAYFA 3:" in metin
+        assert not any(t in metin for t in _TUTARLAR)
+
+
+@pytest.mark.parametrize("adres, kalir", [
+    ("SATINALMA@ORNEKTICARET.COM.TR", False),       # gerçek kişi işletmesinin kendi alan adı olabilir
+    ("muhasebe@gmail.com", False), ("info@ornekticaret.com", False), ("noreply@ornekentegrator.com.tr", False),
+    ("bilgi@baskakurum.gov.tr", True), ("evrak@baskakurum.bel.tr", True), ("BASVURU@BASKAKURUM.EDU.TR", True),
+    ("ali.ornek@baskakurum.gov.tr", False)])        # kamu alanında kişi adresi rol adresi değildir
+def test_rol_adresi_yalniz_kamu_alaninda_acik_kalir(adres, kalir):
+    """Birim (rol) adresi yalnız kamu alan adında maskelenmez (11.12.2026: gerçek kişi satıcılı e-faturada satıcı
+    bloğundaki büyük harfli, özel alan adlı adres açık kalmıştı; alan adından tüzel kişi ile gerçek kişi ayrılamaz)."""
+    fatura = (f"{KISI}\nAdres: Örnek Mah. Deneme Sok. No: 4 Çankaya / ANKARA\nE-Posta: {adres}\n"
+              f"TCKN: {TC['govde']}\nSAYIN\nÖRNEK KURUM BAŞKANLIĞI\n")
+    bulunan = [d for _, _, t, d in K.bulgular(fatura) if t == "E-POSTA"]
+    assert bulunan == ([] if kalir else [adres])
+    cikti = m.Maskeleyici(adlar=True, kurum_kalsin=True, vkn_kalsin=True, firma_kalsin=True, kuyruk=True).satirli(
+        fatura, ocr=False)
+    assert (adres in cikti) == kalir and TC["govde"] not in cikti
+
+
 def test_ayar_dosyasi_personel_listesi_ve_kurum_eposta(tmp_path, monkeypatch):
     """Kuruma özel bilgi programda değil ayar dosyasındadır (09.11.2026, açık kaynak hazırlığı): Excel personel listesi
     ("Adı Soyadı" + "Unvan"), unvan sayımı ve maskelenmeyen kurum e-posta alanı ayardan okunur."""

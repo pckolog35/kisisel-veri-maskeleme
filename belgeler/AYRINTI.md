@@ -192,7 +192,7 @@ Kurumunuza özel bilgi programın içine yazılmaz. Penceredeki **Ayarlar…** d
 | Alan | Etkisi |
 |---|---|
 | `personel_listesi` | `.xlsx` ("Adı Soyadı" ve isteğe bağlı "Unvan" sütunu) ya da `.txt` (her satırda `Ad SOYAD;Unvan`). Bu kişilerin adı YEŞİL belgede kalır; SARI belgede yine silinir. SARI belgede listede tek kişinin taşıdığı unvan da silinir. Liste yoksa her ad silinir. |
-| `kurum_eposta_alanlari` | Bu alanlardaki adresler silinmez. Yoksa birim adresleri (bilgi@, evrak@) dışındaki her adres silinir. |
+| `kurum_eposta_alanlari` | Bu alanlardaki adresler silinmez. Yoksa kamu alan adlarındaki (gov.tr, bel.tr, edu.tr gibi) birim adresleri (bilgi@, evrak@) dışındaki her adres silinir; şirket ya da kişi alan adındaki birim adresi de silinir. |
 | `temiz_klasor` | Temiz kopyaların yazılacağı klasör. |
 | `gunluk` | `false` yazılırsa yerel tarama günlüğü tutulmaz. |
 | `gunluk_gun` | Günlük satırının kaç gün duracağı (varsayılan 180, `0` süresiz). Ayarlar penceresindeki **Günlüğü sil** hepsini siler. |
