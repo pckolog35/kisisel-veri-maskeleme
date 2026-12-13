@@ -45,6 +45,7 @@ def _ret_mi(cikti) -> bool:
     (r"C:\Belgeler\dilekce.pdf", True), (r"C:\Belgeler\liste.XLSX", True), ("/ev/a/tutanak.docx", True),
     (r"C:\Belgeler\tarama.jpg", True), (r"C:\Belgeler\karar.udf", True), (r"C:\Belgeler\not.txt", False),
     (r"C:\kod\tarama.py", False), (r"C:\kod\README.md", False),
+    (r"C:\Belgeler\arsiv.zip", True), (r"C:\Belgeler\Evrak.EYP", True),          # 13.12.2026: paketler
 ])
 def test_kanca_read(yol, ret):
     cikti, kod = _kanca({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": yol}})
@@ -70,11 +71,23 @@ def test_kanca_read(yol, ret):
     ("Get-FileHash .\\Kisisel-Veri-Maskeleme.zip", False),
     ("git status", False),
     ("python -m pytest tests -q", False),
+    ("unzip -p arsiv.zip", True),                                                     # 13.12.2026: paket içi
+    ("unzip -d cikti arsiv.zip", True),
+    ("tar -xOf arsiv.zip", True),
+    ("python -c \"import zipfile; print(zipfile.ZipFile('Evrak.eyp').read('UstYazi/a.pdf'))\"", True),
+    ("Expand-Archive arsiv.zip -DestinationPath cikti", True),
+    ("mv arsiv.zip eski/arsiv.zip", False),
 ])
 def test_kanca_kabuk(komut, ret):
     for arac in ("Bash", "PowerShell"):
         cikti, kod = _kanca({"hook_event_name": "PreToolUse", "tool_name": arac, "tool_input": {"command": komut}})
         assert kod == 0 and _ret_mi(cikti) is ret, (arac, komut, cikti)
+
+
+def test_programin_actigi_her_tur_kancada():
+    """13.12.2026: .eyp programa eklenip kancaya eklenmemişti. Programın açtığı her tür kanca listesinde olmalı;
+    .txt bilerek dışarıdadır (kod ve not dosyaları okunabilsin)."""
+    assert (set(m.TURLER) | set(m.ARSIVLER)) - kanca.UZANTILAR == {".txt"}
 
 
 def test_kanca_baska_arac_ve_olay_sessiz():
@@ -88,6 +101,7 @@ def test_kanca_baska_arac_ve_olay_sessiz():
     ("@ham/dilekce.pdf dosyasını özetle", True), ('Şunu oku: @"C:/Belge ler/karar.docx"', True),
     ("ham/dilekce.pdf dosyasını maskeleyip özetle", False), ("@README.md dosyasına bak", False),
     ("e-posta adresi ornek@alan.pdf değil", False),
+    ("@ham/arsiv.zip içindekileri özetle", True), ("@ham/Evrak.eyp yazısını özetle", True),
 ])
 def test_kanca_at_anmasi(ileti, ret):
     cikti, kod = _kanca({"hook_event_name": "UserPromptSubmit", "prompt": ileti})
@@ -203,6 +217,31 @@ def test_mcp_masaustu_ile_ayni(sunucu, tmp_path):
     assert "YILDIRIM" not in metinler["02"] and "%40" not in metinler["02"]
     assert "ARSLANTAŞ" not in metinler["03"] and "ARSLANTAŞ" not in metinler["10"]
     assert not list(Path(os.environ.get("TEMP", tmp_path)).glob("kvm-mcp-*"))  # geçici kopya bırakılmaz
+
+
+def test_mcp_paketleri_acar(sunucu, tmp_path):
+    """13.12.2026: zip ve e-Yazışma paketi belge belge maskelenir; iç dosya adı (kişi adı taşıyabilir) metne girmez."""
+    import zipfile
+    tc, ad = "10000000146", "Hüseyin TAŞDEMİR"                              # uydurma
+    zp = tmp_path / "Arsiv.zip"
+    with zipfile.ZipFile(zp, "w") as z:
+        z.writestr(f"{ad} dilekce.txt", f"Dilekçe. İlgili kişi {ad}, T.C. Kimlik No {tc}.")
+        z.writestr("ikinci.txt", "Kişisel veri içermeyen ikinci belge.")
+    ep = tmp_path / "Evrak.eyp"
+    with zipfile.ZipFile(ep, "w") as z:
+        z.writestr("UstYazi/ustyazi.txt", f"Üst yazı. T.C. Kimlik No {tc}.")
+        z.writestr("Ekler/ek1.txt", "Ek metni.")
+        z.writestr("NihaiOzet/NihaiOzet.xml", f"<imzalayan tc='{tc}'/>")
+    for paket in (zp, ep):
+        y = sunucu.iste("tools/call", {"name": "maskeli_oku", "arguments": {"yol": str(paket)}})["result"]
+        metin = y["content"][0]["text"]
+        assert not y["isError"], metin[:400]
+        assert "1/2" in metin and "2/2" in metin, metin[:400]
+        assert tc not in metin and "TAŞDEMİR" not in metin and "dilekce" not in metin
+    bozuk = tmp_path / "bozuk.zip"
+    bozuk.write_bytes(b"zip degil")
+    y = sunucu.iste("tools/call", {"name": "maskeli_oku", "arguments": {"yol": str(bozuk)}})["result"]
+    assert y["isError"] and "zip" in y["content"][0]["text"]
 
 
 def test_mcp_cozumlenemeyen_ileti():
@@ -346,6 +385,8 @@ def test_gemini_ilkesi_kancayla_ayni_uzantilari_korur():
     ("kabuk", {"command": "cat ham/a.pdf"}, True),
     ("kabuk", {"command": "type b.xlsx | more"}, True),
     ("kabuk", {"command": "ls src/pdfium"}, False),
+    ("okuma", {"file_path": "ham/arsiv.zip"}, True),
+    ("kabuk", {"command": "unzip -p ham/Evrak.eyp"}, True),
 ])
 def test_gemini_ilkesi_ornekler(arac, girdi, durur):
     """Kural, Gemini'nin argümanları çevirdiği biçimde sınanır: üst düzey her argümanın başında \\x00 bulunur."""
@@ -553,6 +594,8 @@ def _agy_arac(ad: str, args: dict) -> dict:
     ("run_command", {"CommandLine": "type ham\\rapor.pdf", "WaitMsBeforeAsync": 500}, "deny"),
     ("run_command", {"CommandLine": "git status"}, "allow"), ("run_command", {"CommandLine": "ls ham/rapor.pdf"}, "allow"),
     ("write_file", {"Path": "not.docx", "Content": "x"}, "allow"),
+    ("read_file", {"Path": r"C:\is\arsiv.zip"}, "deny"),
+    ("run_command", {"CommandLine": "tar -xOf ham\\Evrak.eyp"}, "deny"),
 ])
 def test_antigravity_kancasi_arac(ad, args, karar):
     cikti, kod = _agy("arac", _agy_arac(ad, args))

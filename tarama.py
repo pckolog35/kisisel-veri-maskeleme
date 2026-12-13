@@ -77,7 +77,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.29.3"
+SURUM = "0.29.4"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
@@ -2900,6 +2900,9 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
     if kaynak.suffix.lower() == ".eyp":     # dosyalari_ac paketi açamadıysa buraya gelir
         return {"durum": "red", "sebep": ["e-Yazışma paketi açılamadı: paket bozuk, çok büyük ya da içinde okunabilir "
                                           "belge yok. Üst yazıyı ve ekleri EBYS'den ayrı ayrı indirip bırakın"]}
+    if kaynak.suffix.lower() == ".zip":     # dosyalari_ac zip'i açamadıysa ya da zip içinde ikinci kez zip varsa
+        return {"durum": "red", "sebep": ["zip açılamadı: dosya bozuk, parolalı, çok büyük, boş ya da iç içe çok katlı "
+                                          "zip. Zip'i Dosya Gezgini ile bir klasöre çıkarıp klasörü bırakın"]}
     if not tur:
         return {"durum": "red", "sebep": [f"desteklenmeyen tür: {kaynak.suffix or 'uzantısız'} (.xls ya da .xlsb ise Excel'de .xlsx olarak kaydedin)"]}
     kisa, okuyucu, uretici = tur
@@ -3164,15 +3167,43 @@ def _eyp_gecici_sil() -> None:
         shutil.rmtree(d, ignore_errors=True)
 
 
-def eyp_ac(paket: Path) -> list:
-    """e-Yazışma paketi (.eyp; kamu kurumlarının resmî yazışma paketi, zip biçiminde) açılır (01.12.2026): yalnız belge
-    dosyaları (üst yazı ve ekler) geçici klasöre "<paket>__01_ustyazi.pdf" biçiminde çıkarılır ve sıradan belge gibi
-    işlenir. Üstveri XML'i ve imza dosyaları açılmaz: imzalayanın, dağıtımın ve muhatabın kimlik bilgisini taşır.
-    Geçici klasör program kapanırken silinir. Paket açılamazsa paketin kendisi döner, isle() sebebini bildirir."""
+ARSIVLER = (".eyp", ".zip")
+ARSIV_DERINLIK = 2          # zip içindeki zip bir kez daha açılır; daha derini açılmaz, "desteklenmeyen tür" olarak bildirilir
+
+
+def _zip_ic_ad(i: zipfile.ZipInfo) -> str:
+    """Zip içindeki dosyanın adı. UTF-8 işareti olmayan (Windows'un yerleşik sıkıştırmasıyla yapılmış) zipte ad cp437
+    diye çözülür; Türkçe harf bozulmasın diye Türkçe DOS kod sayfasıyla (cp857) yeniden çözülür. Ad yalnız belge
+    sınıflandırmasında kullanılır (adı "rapor-saglik" olan belge gibi); temiz kopyanın adı her zaman tarih ve sıradır."""
+    ad = i.filename
+    if not i.flag_bits & 0x800:
+        try:
+            ad = ad.encode("cp437").decode("cp857")
+        except UnicodeError:
+            pass
+    return ad.replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def eyp_ac(paket: Path, derinlik: int = 0) -> list:
+    """Arşiv dosyası belgelerine açılır; açılamazsa paketin kendisi döner, isle() sebebini bildirir. Geçici klasör
+    program kapanırken silinir.
+    e-Yazışma paketi (.eyp; kamu kurumlarının resmî yazışma paketi, zip biçiminde, 01.12.2026): yalnız belge dosyaları
+    (üst yazı ve ekler) "<paket>__01_ustyazi.pdf" biçiminde çıkarılır. Üstveri XML'i ve imza dosyaları açılmaz:
+    imzalayanın, dağıtımın ve muhatabın kimlik bilgisini taşır.
+    Zip (13.12.2026): içindeki her dosya (klasörler, gizli dosyalar ve __MACOSX artıkları hariç, en çok 300) kendi adı ve
+    uzantısıyla çıkarılır; desteklenmeyen tür de çıkarılır ki isle() onu "desteklenmeyen tür" diye bildirsin, kullanıcı
+    zipteki her dosyanın akıbetini görsün. Parolalı zip açılmaz."""
+    zip_mi = paket.suffix.lower() == ".zip"
     try:
         with zipfile.ZipFile(paket) as z:
             zip_siniri(z)
-            belgeler = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(EYP_BELGE)]
+            if zip_mi:
+                belgeler = [i for i in z.infolist() if not i.is_dir() and not any(
+                    p.startswith(".") or p == "__MACOSX" for p in i.filename.replace("\\", "/").split("/"))][:KLASOR_SINIRI]
+                if any(i.flag_bits & 0x1 for i in belgeler):      # parolalı zip: içerik okunamaz, paket reddedilir
+                    return [str(paket)]
+            else:
+                belgeler = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(EYP_BELGE)]
             if not belgeler:
                 return [str(paket)]
             if not _EYP_GECICI:
@@ -3182,29 +3213,36 @@ def eyp_ac(paket: Path) -> list:
             _EYP_GECICI.append(hedef)
             out = []
             for sira, i in enumerate(belgeler, 1):
-                tur = "ustyazi" if i.filename.lower().startswith("ustyazi") else "ek"
-                y = hedef / f"{paket.stem}__{sira:02d}_{tur}{Path(i.filename).suffix.lower()}"
+                if zip_mi:
+                    ic = Path(_zip_ic_ad(i))
+                    y = hedef / f"{paket.stem[:40]}__{sira:03d}_{ic.stem[:80]}{ic.suffix.lower()}"
+                else:
+                    tur = "ustyazi" if i.filename.lower().startswith("ustyazi") else "ek"
+                    y = hedef / f"{paket.stem}__{sira:02d}_{tur}{Path(i.filename).suffix.lower()}"
                 y.write_bytes(z.read(i))
-                out.append(str(y))
+                if y.suffix in ARSIVLER and derinlik + 1 < ARSIV_DERINLIK:
+                    out += eyp_ac(y, derinlik + 1)
+                else:
+                    out.append(str(y))
             return out
-    except (zipfile.BadZipFile, BuyukBelge, OSError):
+    except (zipfile.BadZipFile, BuyukBelge, OSError, RuntimeError, NotImplementedError):
         return [str(paket)]
 
 
 def dosyalari_ac(yollar) -> list:
     """Klasör bırakıldıysa içindeki desteklenen dosyalar (alt klasörler dâhil, ada göre sıralı, en çok 300); dosya olduğu
-    gibi kalır, e-Yazışma paketi (.eyp) içindeki belgelere açılır. Temiz belgeler klasörünün kendisi ve gizli klasörler
-    taranmaz."""
+    gibi kalır, e-Yazışma paketi (.eyp) ve zip içindeki belgelere açılır. Temiz belgeler klasörünün kendisi ve gizli
+    klasörler taranmaz."""
     out = []
     for y in yollar:
         p = Path(y)
         if not p.is_dir():
-            out += eyp_ac(p) if p.suffix.lower() == ".eyp" and p.is_file() else [y]
+            out += eyp_ac(p) if p.suffix.lower() in ARSIVLER and p.is_file() else [y]
             continue
-        ic = sorted(f for f in p.rglob("*") if f.is_file() and (f.suffix.lower() in TURLER or f.suffix.lower() == ".eyp")
+        ic = sorted(f for f in p.rglob("*") if f.is_file() and (f.suffix.lower() in TURLER or f.suffix.lower() in ARSIVLER)
                     and TEMIZ not in f.parents and not any(x.startswith(".") for x in f.relative_to(p).parts))
         for f in ic[:KLASOR_SINIRI]:
-            out += eyp_ac(f) if f.suffix.lower() == ".eyp" else [str(f)]
+            out += eyp_ac(f) if f.suffix.lower() in ARSIVLER else [str(f)]
     return out
 
 

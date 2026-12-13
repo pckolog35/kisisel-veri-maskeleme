@@ -3,7 +3,7 @@ Kişisel Veri Maskeleme yerel MCP sunucusu: belgeyi bu bilgisayarda maskeler, ya
 - Kaynak: masaüstü programının kendi motoru (tarama.isle, tarama.onizleme_metni); ayrı kural yoktur, sonuç pencereyle aynıdır
 - Çıktı: MCP stdio (JSON-RPC 2.0, satır başına bir ileti). Araç: maskeli_oku(yol). Ağ bağlantısı açmaz, ek kütüphane istemez
 - Kullanım: python -I eklenti/sunucu.py   (Claude Code eklentisi .mcp.json ile kendisi başlatır)
-Son güncelleme: 2026-12-07 (paketler yoksa kurulumu kendisi başlatır; paketleri taşıyan yorumlayıcıya geçer)
+Son güncelleme: 2026-12-13 (zip ve e-Yazışma paketi belgelerine açılır)
 """
 import contextlib
 import json
@@ -21,8 +21,8 @@ PROTOKOL = "2025-06-18"
 ARAC = {
     "name": "maskeli_oku",
     "description": (
-        "Bilgisayardaki bir belgeyi (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, metin, fotoğraf) kişisel verileri "
-        "maskelenmiş olarak okur. Maskeleme bu bilgisayarda yapılır; asıl belge okunmaz ve dışarı gönderilmez. Özel "
+        "Bilgisayardaki bir belgeyi (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, metin, fotoğraf; zip ve e-Yazışma "
+        "paketi içindeki belgeler dâhil) kişisel verileri maskelenmiş olarak okur. Maskeleme bu bilgisayarda yapılır; asıl belge okunmaz ve dışarı gönderilmez. Özel "
         "nitelikli veri (sağlık, adli sicil vb.) taşıyan belge için metin verilmez, yalnız sebep bildirilir. Belge "
         "içeriği gerektiğinde Read yerine bu araç kullanılır."),
     "inputSchema": {
@@ -41,28 +41,47 @@ def _motor():
     return tarama
 
 
+def _tek_belge(T, kaynak: Path, ad: str, gecici: Path) -> tuple:
+    """Tek belgenin (başlık satırları, maskeli metin parçaları); metin verilmediyse parça listesi boştur."""
+    r = T.isle(kaynak, cikis=gecici)
+    T.gunluk_yaz(kaynak, r)
+    bas, _, ayrinti = T._sonuc_ozeti(r)
+    ust = [f"Kişisel Veri Maskeleme {T.SURUM} · {ad} · {bas}"]
+    ust += [a for a in ayrinti if not a.startswith("Temiz kopya:")]
+    if r["durum"] not in ("tamam", "kismi"):
+        if r["durum"] == "kirmizi":
+            ust.append("Maskeli metin verilmedi. Asıl belgeyi başka yoldan okuma ya da metnini çıkarma.")
+        return ust, []
+    cikti = r.get("cikti", [])
+    return ust, [T.onizleme_metni(c) if len(cikti) == 1 else f"=== {Path(c).name} ===\n{T.onizleme_metni(c)}"
+                 for c in cikti]
+
+
 def maskeli_oku(yol: str) -> tuple:
-    """(metin, hata_mi). Asıl belgenin içeriği hiçbir durumda dönmez; yalnız maskeli kopya ya da sebep döner."""
+    """(metin, hata_mi). Asıl belgenin içeriği hiçbir durumda dönmez; yalnız maskeli kopya ya da sebep döner.
+    Zip ve e-Yazışma paketi (.eyp) masaüstü programındaki gibi belgelerine açılır, her belge ayrı maskelenir
+    (13.12.2026: paket doğrudan isle()'ye gidiyor ve her seferinde "açılamadı" diye reddediliyordu)."""
     T = _motor()
     kaynak = Path(yol).expanduser()
     if not kaynak.is_file():
         return f"Dosya bulunamadı: {kaynak.name}", True
     gecici = Path(tempfile.mkdtemp(prefix="kvm-mcp-"))
     try:
-        r = T.isle(kaynak, cikis=gecici)
-        T.gunluk_yaz(kaynak, r)
-        bas, _, ayrinti = T._sonuc_ozeti(r)
-        ust = [f"Kişisel Veri Maskeleme {T.SURUM} · {kaynak.name} · {bas}"]
-        ust += [a for a in ayrinti if not a.startswith("Temiz kopya:")]
-        if r["durum"] not in ("tamam", "kismi"):
-            if r["durum"] == "kirmizi":
-                ust.append("Maskeli metin verilmedi. Asıl belgeyi başka yoldan okuma ya da metnini çıkarma.")
-            return "\n".join(ust), True
-        parcalar = []
-        for c in r.get("cikti", []):
-            metin = T.onizleme_metni(c)
-            parcalar.append(metin if len(r["cikti"]) == 1 else f"=== {Path(c).name} ===\n{metin}")
-        return "\n".join(ust) + "\n\n" + "\n\n".join(parcalar) + "\n\n" + UYARI, False
+        belgeler = T.dosyalari_ac([str(kaynak)]) if kaynak.suffix.lower() in T.ARSIVLER else [str(kaynak)]
+        if len(belgeler) == 1 and Path(belgeler[0]) == kaynak:
+            ust, parcalar = _tek_belge(T, kaynak, kaynak.name, gecici)
+            if not parcalar:
+                return "\n".join(ust), True
+            return "\n".join(ust) + "\n\n" + "\n\n".join(parcalar) + "\n\n" + UYARI, False
+        bolumler, metinli = [f"Kişisel Veri Maskeleme {T.SURUM} · {kaynak.name} · {len(belgeler)} dosya açıldı, "
+                             "her biri ayrı maskelendi"], 0
+        for sira, b in enumerate(belgeler, 1):
+            ic = Path(b).name.split("__", 1)[-1]
+            ust, parcalar = _tek_belge(T, Path(b), f"{sira}/{len(belgeler)} {Path(ic).suffix or 'uzantısız'}",
+                                       gecici)
+            metinli += bool(parcalar)
+            bolumler.append("\n".join(ust) + ("\n\n" + "\n\n".join(parcalar) if parcalar else ""))
+        return "\n\n".join(bolumler) + ("\n\n" + UYARI if metinli else ""), not metinli
     finally:
         shutil.rmtree(gecici, ignore_errors=True)
 

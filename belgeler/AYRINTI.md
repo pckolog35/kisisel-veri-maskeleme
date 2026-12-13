@@ -23,7 +23,7 @@ güvenilir okunamazsa **hiçbir dosya yazılmaz**. Kapı iki geçiş yapar: önc
 aranır, sonra yazılan metin aynı ayarla bir kez daha maskeleyiciden geçirilir; maskelenmemiş ad, adres, sicil ya da
 doğum tarihi kalmışsa belge verilmez. Maske etiketleri (`[KİŞİ#1]`, `[silinen sütun: …]`) değer sayılmaz.
 
-Desteklenen dosyalar: `.docx` `.xlsx` `.xlsm` `.xltx` `.xltm` `.pptx` `.pdf` `.udf` `.eyp` `.jpg` `.png` `.tif` `.txt` `.csv`. Makrolu Excel ve Excel şablonu da açılır; temiz kopya her zaman makrosuz `.xlsx` olur. Eski (`.xls`) ve ikili (`.xlsb`) Excel açılmaz, Excel'de `.xlsx` olarak kaydedilmelidir. PDF ve fotoğraftan yalnız
+Desteklenen dosyalar: `.docx` `.xlsx` `.xlsm` `.xltx` `.xltm` `.pptx` `.pdf` `.udf` `.eyp` `.zip` `.jpg` `.png` `.tif` `.txt` `.csv`. Makrolu Excel ve Excel şablonu da açılır; temiz kopya her zaman makrosuz `.xlsx` olur. Eski (`.xls`) ve ikili (`.xlsb`) Excel açılmaz, Excel'de `.xlsx` olarak kaydedilmelidir. Zip'teki her dosya ayrı belge gibi işlenir; zip içindeki zip bir kat daha açılır, desteklenmeyen dosya türü bildirilir. Parolalı, bozuk ya da sınırı aşan zip açılmaz; Dosya Gezgini ile klasöre çıkarılıp klasör bırakılmalıdır. PDF ve fotoğraftan yalnız
 maskeli **metin** (`.txt`) çıkar; görüntü hiçbir zaman dışarı verilmez, bu yüzden yüz, imza ve mühür de çıkmaz.
 Doldurulmuş PDF form alanlarının cevapları ve PDF notları etiketiyle birlikte maskelenip metnin sonuna eklenir.
 Word, sunum ve Excel'e gömülü görseller de okunur: görsel çıktıya alınmaz, yazısı okunabiliyorsa maskelenmiş metin

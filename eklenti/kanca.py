@@ -5,7 +5,7 @@ Kişisel Veri Maskeleme Claude Code kancası: belgenin asıl hâlinin sohbete ok
 - Kullanım: python -I eklenti/kanca.py   (eklentinin hooks/hooks.json dosyası çağırır)
   Ek uzantı: KISISEL_VERI_MASKELEME_UZANTI=".txt;.md" ortam değişkeni (varsayılan listeye eklenir)
   Antigravity: python -I eklenti/kanca.py --agy arac|ileti   (kökteki hooks.json çağırır; her durumda karar JSON'u basar)
-Son güncelleme: 2026-12-08
+Son güncelleme: 2026-12-13 (zip ve e-Yazışma paketi de durdurulur)
 """
 import json
 import os
@@ -13,7 +13,10 @@ import re
 import sys
 
 UZANTILAR = {".pdf", ".docx", ".doc", ".docm", ".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".pptx", ".ppt", ".udf", ".odt", ".ods", ".rtf",
-             ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif", ".heic", ".eml", ".msg"}
+             ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif", ".heic", ".eml", ".msg",
+             ".zip", ".eyp"}
+# Zip ve e-Yazışma paketi (13.12.2026): içindeki belge "unzip -p", "tar -xO" ya da betikle ekrana basılabiliyordu. Klasöre
+# çıkarmak da durdurulur: çıkan .txt, .xml gibi listede olmayan dosyalar serbestçe okunurdu. maskeli_oku paketi açar.
 # Dosyanın içeriğini okumayan komutlar (ad, taşıma, kopya, klasör); zincirin her halkası bunlardan biri olmalı
 GUVENLI = {"ls", "dir", "get-childitem", "gci", "test-path", "mkdir", "md", "new-item", "cp", "copy", "copy-item", "mv",
            "move", "move-item", "ren", "rename-item", "stat", "du", "cd", "set-location", "pwd", "echo", "explorer",

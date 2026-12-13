@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.4 (13.12.2026)
+
+- **Zip açılır.** Masaüstü programına ya da klasörle birlikte bırakılan `.zip` dosyasındaki her belge ayrı ayrı maskelenir. Zip içindeki zip bir kat daha açılır; daha derini, parolalı, bozuk ya da boyut sınırını aşan zip açılmaz ve sebebi bildirilir. Desteklenmeyen iç dosyalar da listede görünür. Windows'un eski kodlamayla sıkıştırdığı Türkçe dosya adları doğru okunur. Temiz kopya adları önceki gibi tarih ve sıra numarasıdır; iç dosya adı çıktı adına geçmez.
+- **Yapay zekâ aracı kancaları zip ve e-Yazışma paketini de durdurur.** `.zip` ve `.eyp` dosyası doğrudan okunamaz, `unzip -p`, `tar -xO`, betik ya da `Expand-Archive` ile açılamaz, `@` ile eklenemez. Önce paketin içindeki belge ekrana basılabiliyordu. Gemini CLI ilkesi ve Antigravity kancası aynı listeyi kullanır.
+- **`maskeli_oku` paketleri açar.** Araç zip ve e-Yazışma paketini belge belge maskeleyip her bölümü sıra numarasıyla verir; iç dosya adları kişi adı taşıyabileceği için metne yazılmaz. Önce `.eyp` dosyası bu araçta her zaman "açılamadı" diye reddediliyordu.
+
 ### Sürüm 0.29.3 (11.12.2026)
 
 - **Birim e-posta adresi yalnız kamu alan adında açık kalır.** `bilgi@`, `satinalma@`, `muhasebe@` gibi birim adresleri her alan adında maskelenmeden bırakılıyordu. Şahıs işletmesinin kendi alan adındaki ya da genel sağlayıcıdaki (`muhasebe@gmail.com`) birim adresi kişiyi gösterebilir; alan adından şirket ile şahıs ayırt edilemediği için bu adresler artık maskelenir. Kamu alan adlarındaki (`gov.tr`, `bel.tr`, `edu.tr`, `k12.tr`, `pol.tr`, `tsk.tr`) birim adresleri ve ayardaki kurum alanları eskisi gibi kalır.

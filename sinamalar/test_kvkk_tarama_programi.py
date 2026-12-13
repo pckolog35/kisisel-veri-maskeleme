@@ -692,6 +692,69 @@ def test_eyp_paketi_belgelerine_acilir(dizin):
     assert not any(Path(a).exists() for a in acilan)
 
 
+def test_zip_belgelerine_acilir(dizin):
+    """Zip (13.12.2026): içindeki her belge ayrı temizlenir; iç içe zip bir kat açılır; gizli ve __MACOSX atlanır."""
+    ic = io.BytesIO()
+    with zipfile.ZipFile(ic, "w") as z:
+        z.writestr("ek.txt", f"İç zip eki. T.C. Kimlik No {TC['tablo']}.")
+        derin = io.BytesIO()
+        with zipfile.ZipFile(derin, "w") as z2:
+            z2.writestr("cok-derin.txt", "üçüncü kat")
+        z.writestr("derin.zip", derin.getvalue())
+    paket = dizin["kaynak"] / "Arsiv.zip"
+    with zipfile.ZipFile(paket, "w") as z:
+        z.writestr(f"Belgeler/{KISI} dilekce.txt", f"Dilekçe. İlgili kişi {KISI}, T.C. Kimlik No {TC['govde']}.")
+        z.writestr("Belgeler/liste.txt", f"Liste. Başvuru sahibi T.C. Kimlik No {TC['ust']}, {EPOSTA}.")
+        z.writestr("Belgeler/program.xyz", b"bilinmeyen tur")
+        z.writestr("__MACOSX/Belgeler/._liste.txt", b"x")
+        z.writestr("Belgeler/.gizli.txt", f"T.C. Kimlik No {TC['kutu']}")
+        z.writestr("Belgeler/", b"")
+        z.writestr("ic.zip", ic.getvalue())
+    acilan = m.dosyalari_ac([str(paket)])
+    adlar = [Path(a).name for a in acilan]
+    assert len(adlar) == 5 and all(a.startswith("Arsiv__") for a in adlar), adlar
+    assert not any("MACOSX" in a or "gizli" in a or "cok-derin" in a for a in adlar)
+    assert any(a.endswith("_derin.zip") for a in adlar)                   # ikinci kat açılmaz, zip olarak kalır
+    sonuc = {Path(a).suffix: calistir(a, dizin) for a in acilan if not a.endswith("dilekce.txt")}
+    r, c = calistir(next(a for a in acilan if a.endswith("dilekce.txt")), dizin)
+    assert r["durum"] == "tamam", r
+    ciktilar = c + [x for a in acilan if a.endswith(("liste.txt", "_ek.txt")) for x in calistir(a, dizin)[1]]
+    toplam = sizinti_yok(ciktilar, ["govde", "ust", "tablo"])
+    assert "TAŞDEMİR" not in toplam
+    assert not any("TAŞDEMİR" in x.name or "dilekce" in x.name for x in ciktilar)   # temiz kopya adı anonim
+    assert sonuc[".xyz"][0]["durum"] == "red"
+    assert sonuc[".zip"][0]["durum"] == "red" and "zip" in " ".join(sonuc[".zip"][0]["sebep"])
+    assert paket.exists()
+    m._eyp_gecici_sil()
+    assert not any(Path(a).exists() for a in acilan)
+
+
+def test_zip_parolali_bozuk_ve_eski_kodlama(dizin):
+    paket = dizin["kaynak"] / "parolali.zip"
+    with zipfile.ZipFile(paket, "w") as z:
+        z.writestr("a.txt", "x")
+    ham = bytearray(paket.read_bytes())
+    for imza in (b"PK\x03\x04", b"PK\x01\x02"):                         # şifreli bayrağı (bit 0) elle konur
+        i = ham.find(imza)
+        ham[i + (6 if imza == b"PK\x03\x04" else 8)] |= 1
+    paket.write_bytes(bytes(ham))
+    assert m.dosyalari_ac([str(paket)]) == [str(paket)]
+    assert calistir(paket, dizin)[0]["durum"] == "red"
+    bozuk = dizin["kaynak"] / "bozuk.zip"
+    bozuk.write_bytes(b"zip degil")
+    assert m.dosyalari_ac([str(bozuk)]) == [str(bozuk)] and calistir(bozuk, dizin)[0]["durum"] == "red"
+    bos = dizin["kaynak"] / "bos.zip"
+    zipfile.ZipFile(bos, "w").close()
+    assert m.dosyalari_ac([str(bos)]) == [str(bos)]
+    i = zipfile.ZipInfo("x")
+    i.filename, i.flag_bits = "Belgeler/Dilekçe Ğ.txt".encode("cp857").decode("cp437"), 0   # Windows'ta sıkıştırılmış ad
+    assert m._zip_ic_ad(i) == "Dilekçe Ğ.txt"
+    i.filename, i.flag_bits = "Belgeler\\Dilekçe.txt", 0x800
+    assert m._zip_ic_ad(i) == "Dilekçe.txt"
+    assert m.dosyalari_ac([str(dizin["kaynak"])])                           # klasörde zip de toplanır
+    m._eyp_gecici_sil()
+
+
 def test_yasaklilik_sorgu_ciktisi_kimlik_belgesi_sayilmaz():
     # 01.12.2026: yasaklılık sorgusu "pasaport" alan adı ve TC taşır, kimlik belgesi değildir; TC yine maskelenir
     sorgu = ("Yasaklılık Sorgulama Sonucu\nT.C. Kimlik No / Vergi Kimlik No: 10000000146\nPasaport No:\n"
