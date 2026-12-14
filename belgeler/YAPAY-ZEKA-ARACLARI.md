@@ -59,7 +59,7 @@ Depo aynı zamanda bir Claude Code eklentisidir. Kurulunca üç parça birlikte 
 | Parça | Ne yapar |
 |---|---|
 | `maskeli_oku` aracı (yerel MCP sunucusu, `eklenti/sunucu.py`) | Belgeyi bu bilgisayarda maskeler, Claude'a yalnız maskeli metni verir. KIRMIZI belgede metin vermez |
-| Kanca (`eklenti/kanca.py`) | Belge uzantılı dosyanın Read ile ya da kabuk komutuyla okunmasını durdurur, `maskeli_oku` aracına yönlendirir |
+| Kanca (`eklenti/kanca.py`) | Belge uzantılı dosyanın Read ile ya da kabuk komutuyla okunmasını durdurur, `maskeli_oku` aracına yönlendirir. İçinde base64 ile taşınan belge bulunan dosyayı da durdurur; base64 çözen komutu çalıştırmadan önce size sorar |
 | Beceri (`skills/kisisel-veri-maskeleme`) | Claude'a belgeyi önce maskelemesini söyler |
 
 Kurulum:

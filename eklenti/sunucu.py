@@ -3,7 +3,7 @@ Kişisel Veri Maskeleme yerel MCP sunucusu: belgeyi bu bilgisayarda maskeler, ya
 - Kaynak: masaüstü programının kendi motoru (tarama.isle, tarama.onizleme_metni); ayrı kural yoktur, sonuç pencereyle aynıdır
 - Çıktı: MCP stdio (JSON-RPC 2.0, satır başına bir ileti). Araç: maskeli_oku(yol). Ağ bağlantısı açmaz, ek kütüphane istemez
 - Kullanım: python -I eklenti/sunucu.py   (Claude Code eklentisi .mcp.json ile kendisi başlatır)
-Son güncelleme: 2026-12-13 (zip ve e-Yazışma paketi belgelerine açılır)
+Son güncelleme: 2026-12-14 (base64 ile taşınan belgeler de açılır)
 """
 import contextlib
 import json
@@ -22,7 +22,7 @@ ARAC = {
     "name": "maskeli_oku",
     "description": (
         "Bilgisayardaki bir belgeyi (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, metin, fotoğraf; zip ve e-Yazışma "
-        "paketi içindeki belgeler dâhil) kişisel verileri maskelenmiş olarak okur. Maskeleme bu bilgisayarda yapılır; asıl belge okunmaz ve dışarı gönderilmez. Özel "
+        "paketi içindeki ve bir dosyada base64 ile taşınan belgeler dâhil) kişisel verileri maskelenmiş olarak okur. Maskeleme bu bilgisayarda yapılır; asıl belge okunmaz ve dışarı gönderilmez. Özel "
         "nitelikli veri (sağlık, adli sicil vb.) taşıyan belge için metin verilmez, yalnız sebep bildirilir. Belge "
         "içeriği gerektiğinde Read yerine bu araç kullanılır."),
     "inputSchema": {
@@ -60,14 +60,19 @@ def _tek_belge(T, kaynak: Path, ad: str, gecici: Path) -> tuple:
 def maskeli_oku(yol: str) -> tuple:
     """(metin, hata_mi). Asıl belgenin içeriği hiçbir durumda dönmez; yalnız maskeli kopya ya da sebep döner.
     Zip ve e-Yazışma paketi (.eyp) masaüstü programındaki gibi belgelerine açılır, her belge ayrı maskelenir
-    (13.12.2026: paket doğrudan isle()'ye gidiyor ve her seferinde "açılamadı" diye reddediliyordu)."""
+    (13.12.2026: paket doğrudan isle()'ye gidiyor ve her seferinde "açılamadı" diye reddediliyordu).
+    Belge olmayan dosyada (.json gibi; .txt ve .csv dâhil) base64 ile taşınan belge varsa bu belgeler çözülüp ayrı ayrı
+    maskelenir (14.12.2026)."""
     T = _motor()
     kaynak = Path(yol).expanduser()
     if not kaynak.is_file():
         return f"Dosya bulunamadı: {kaynak.name}", True
     gecici = Path(tempfile.mkdtemp(prefix="kvm-mcp-"))
     try:
-        belgeler = T.dosyalari_ac([str(kaynak)]) if kaynak.suffix.lower() in T.ARSIVLER else [str(kaynak)]
+        uz = kaynak.suffix.lower()
+        belgeler = ((T.dosyalari_ac([str(kaynak)]) if uz in T.ARSIVLER
+                     else [] if uz in set(T.TURLER) - {".txt", ".csv"} else T.b64_ac(kaynak))
+                    or [str(kaynak)])
         if len(belgeler) == 1 and Path(belgeler[0]) == kaynak:
             ust, parcalar = _tek_belge(T, kaynak, kaynak.name, gecici)
             if not parcalar:

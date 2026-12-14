@@ -755,6 +755,49 @@ def test_zip_parolali_bozuk_ve_eski_kodlama(dizin):
     m._eyp_gecici_sil()
 
 
+def test_base64_tasinan_belgeler(dizin):
+    """14.12.2026: JSON, satır kırılmalı ya da kaçışlı metin içinde base64 ile taşınan belge çözülüp maskelenir;
+    sayfadaki veri adresli resim, bozuk öbek ve iç içe zip doğru ele alınır. İçerik uydurmadır."""
+    import base64
+    import json
+    tc, ad = "10000000146", "Hüseyin TAŞDEMİR"
+    def zip_bayt(dosyalar):
+        t = io.BytesIO()
+        with zipfile.ZipFile(t, "w") as z:
+            for k, v in dosyalar.items():
+                z.writestr(k, v)
+        return t.getvalue()
+    belge = zip_bayt({"[Content_Types].xml": "<Types/>",
+                      "word/document.xml": '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                      f"<w:body><w:p><w:r><w:t>Dilekçe. İlgili kişi {ad}, T.C. Kimlik No {tc}.</w:t></w:r></w:p></w:body></w:document>"})
+    kod = base64.b64encode(belge).decode()
+    k = dizin["kaynak"]
+    (k / "paket.json").write_text(json.dumps([{"ad": "a.docx", "b64": kod}, {"ad": "b.docx", "b64": kod}]), encoding="utf-8")
+    acilan = m.b64_ac(k / "paket.json")
+    assert len(acilan) == 2 and all(Path(a).suffix == ".docx" for a in acilan)
+    assert all(Path(a).read_bytes() == belge for a in acilan)
+    (k / "sarili.txt").write_text(base64.encodebytes(belge).decode(), encoding="utf-8")
+    (k / "kacis.json").write_text('{"b64": "' + kod.replace("/", "\\/") + '"}', encoding="utf-8")
+    for ad_ in ("sarili.txt", "kacis.json"):
+        a = m.b64_ac(k / ad_)
+        assert len(a) == 1 and Path(a[0]).read_bytes() == belge, ad_
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(400)).decode()
+    (k / "sayfa.html").write_text(f'<img src="data:image/png;base64,{png}">', encoding="utf-8")
+    assert m.b64_ac(k / "sayfa.html") == []
+    (k / "bozuk.json").write_text('{"b64": "UEsDBA' + "A" * 300 + '"}', encoding="utf-8")   # zip imzalı, içi boş
+    bozuk = m.b64_ac(k / "bozuk.json")
+    assert len(bozuk) == 1 and calistir(Path(bozuk[0]), dizin)[0]["durum"] == "red"           # sessizce düşmez
+    ic = zip_bayt({"ic/dilekce.txt": f"T.C. Kimlik No {tc}", "ic/ek.txt": "Ek."})
+    (k / "arsiv.json").write_text(json.dumps({"b64": base64.b64encode(ic).decode()}), encoding="utf-8")
+    a = m.b64_ac(k / "arsiv.json")
+    assert sorted(Path(x).suffix for x in a) == [".txt", ".txt"]             # base64 içindeki zip de açılır
+    for x in m.b64_ac(k / "paket.json"):
+        sonuc = m.isle(Path(x), cikis=dizin["gelen"] / Path(x).stem)
+        govde = "".join(m.onizleme_metni(c) for c in sonuc["cikti"])
+        assert tc not in govde and "TAŞDEMİR" not in govde
+    m._eyp_gecici_sil()
+
+
 def test_yasaklilik_sorgu_ciktisi_kimlik_belgesi_sayilmaz():
     # 01.12.2026: yasaklılık sorgusu "pasaport" alan adı ve TC taşır, kimlik belgesi değildir; TC yine maskelenir
     sorgu = ("Yasaklılık Sorgulama Sonucu\nT.C. Kimlik No / Vergi Kimlik No: 10000000146\nPasaport No:\n"

@@ -23,6 +23,7 @@ Asıl belge okunmaz. Önce maskelenir, yalnız maskeli metin okunur.
    - Diğer sonuç ya da hata: kullanıcıya bildir ve dur.
 5. `[KİŞİ#1]`, `[IBAN#1]` gibi etiketleri tahmin edip doldurma.
 6. Maskeli metinde açık kalmış ad ya da numara görürsen yanıtında yineleme; kullanıcıya hangi satırda olduğunu söyle.
+7. Bir `.json` ya da `.txt` dosyası belgenin base64 kodunu taşıyorsa kodu kendin çözme; dosyayı `maskeli_oku` aracına ver, araç içindeki belgeleri çözüp maskeler. Araç yoksa kodu çözme, kullanıcıya bildir ve dur.
 
 Maskeli metin anonim sayılmaz ve kişisel veri olarak kalabilir. Kurum kuralına ve 6698 sayılı Kanunun 9. maddesine
 uygunluk kullanıcının sorumluluğundadır.

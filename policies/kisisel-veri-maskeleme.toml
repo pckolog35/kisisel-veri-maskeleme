@@ -16,3 +16,11 @@ toolName = "run_shell_command"
 argsPattern = '(?i)\x00"command":"[^\x00]*\.(?:pdf|docx|doc|docm|xlsx|xlsm|xltx|xltm|xlsb|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg|zip|eyp)(?:[^a-z0-9_]|$)'
 decision = "ask_user"
 priority = 900
+
+# Base64 çözen kabuk komutu kullanıcıya sorulur: belge .json ya da .txt içinde base64 ile taşınırsa çözülünce
+# maskelenmeden okunur. Dosyanın içeriğine bakmak ilke motorunun dışındadır; bu yüzden yalnız çözme komutu yakalanır.
+[[rule]]
+toolName = "run_shell_command"
+argsPattern = '(?i)\x00"command":"[^\x00]*(?:base64[^\x00|;&]*\s(?:-d|--decode)(?:[^a-z0-9_]|$)|certutil(?:\.exe)?\s+[-/]decode|frombase64string|b64decode|decodebytes|a2b_base64|atob\s*\(|openssl\s+(?:base64|enc)[^\x00|;&]*\s-d(?:[^a-z0-9_]|$)|buffer\.from\s*\([^)]*base64)'
+decision = "ask_user"
+priority = 900

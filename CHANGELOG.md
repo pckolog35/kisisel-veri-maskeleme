@@ -1,5 +1,12 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.5 (14.12.2026)
+
+- **Base64 ile taşınan belge de korunur.** Belgenin base64 kodu bir `.json` ya da `.txt` dosyasında taşınınca kanca dosyayı tanımıyordu; kod çözülüp belge maskelenmeden okunabiliyordu. Artık kanca içinde base64 ile taşınan PDF, Word, Excel, sunum, zip ya da resim bulunan dosyanın doğrudan okunmasını durdurur ve `maskeli_oku` aracına yönlendirir. Satır kırılmalı ve JSON kaçışlı kodlar da tanınır; web sayfasındaki veri adresli resimler sayılmaz.
+- **Base64 çözen komut sorulur.** `base64 -d`, `certutil -decode`, `FromBase64String`, `b64decode` gibi çözme komutları çalışmadan önce kullanıcıya sorulur. Antigravity soru soramadığı için bu komutları durdurur; Gemini CLI ilkesi aynı komutları sorar.
+- **`maskeli_oku` base64 paketlerini açar.** Araç dosyadaki base64 belgeleri çözüp her birini sıra numarasıyla maskeler; base64 içindeki zip de açılır. Base64 bulunmayan metin dosyası önceki gibi maskelenir.
+- **Sınama günlüğü depoya girmez.** Sınamaların her çalışmada büyüttüğü `tarama-gunlugu.jsonl` dosyası `.gitignore` listesine eklendi.
+
 ### Sürüm 0.29.4 (13.12.2026)
 
 - **Zip açılır.** Masaüstü programına ya da klasörle birlikte bırakılan `.zip` dosyasındaki her belge ayrı ayrı maskelenir. Zip içindeki zip bir kat daha açılır; daha derini, parolalı, bozuk ya da boyut sınırını aşan zip açılmaz ve sebebi bildirilir. Desteklenmeyen iç dosyalar da listede görünür. Windows'un eski kodlamayla sıkıştırdığı Türkçe dosya adları doğru okunur. Temiz kopya adları önceki gibi tarih ve sıra numarasıdır; iç dosya adı çıktı adına geçmez.

@@ -14,6 +14,8 @@ Kullanım:
 
 Son güncelleme: 2026-11-13
 """
+import base64
+import binascii
 import hashlib
 import html
 import io
@@ -77,7 +79,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.29.4"
+SURUM = "0.29.5"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
@@ -3227,6 +3229,66 @@ def eyp_ac(paket: Path, derinlik: int = 0) -> list:
             return out
     except (zipfile.BadZipFile, BuyukBelge, OSError, RuntimeError, NotImplementedError):
         return [str(paket)]
+
+
+# Base64 ile taşınan belge (14.12.2026): bir .json ya da .txt içine base64 olarak konmuş belge (örneğin tarayıcıdan tek
+# dosyada indirilen evrak paketi). Örüntü eklenti/kanca.py içindeki B64_BELGE ile aynıdır (sınama denetler).
+B64_BELGE = rb"(JVBERi0|UEsDB[A-Za-z0-9+/]|0M8R4KGx|iVBORw0KGgo|/9j/4|SUkqA|TU0AK)(?:[A-Za-z0-9+/\r\n]|\\[rn/]){200}"
+_B64_OBEK = re.compile(rb"(?:[A-Za-z0-9+/\r\n]|\\[rn/])+={0,2}")
+
+
+def _b64_tur(veri: bytes) -> str:
+    """Çözülen baytın uzantısı: imzaya bakılır, zipte içindeki klasör adına göre Word, Excel ya da sunum ayrılır."""
+    if veri[:5] == b"%PDF-":
+        return ".pdf"
+    if veri[:4] == b"PK\x03\x04":
+        try:
+            with zipfile.ZipFile(io.BytesIO(veri)) as z:
+                adlar = z.namelist()
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError):
+            return ".zip"
+        for klasor, uz in (("word/", ".docx"), ("xl/", ".xlsx"), ("ppt/", ".pptx")):
+            if any(a.startswith(klasor) for a in adlar):
+                return uz
+        return ".zip"
+    for imza, uz in ((b"\xd0\xcf\x11\xe0", ".doc"), (b"\x89PNG", ".png"), (b"\xff\xd8\xff", ".jpg"),
+                     (b"II*\x00", ".tif"), (b"MM\x00*", ".tif")):
+        if veri.startswith(imza):
+            return uz
+    return ".bin"
+
+
+def b64_ac(dosya: Path) -> list:
+    """Dosyadaki base64 belgeler çözülüp geçici klasöre yazılır; bulunmazsa boş liste. Okunan bayt ZIP_TOPLAM'la, belge
+    sayısı KLASOR_SINIRI ile sınırlıdır. Çözülen zip, zip kuralıyla açılır. Geçici klasör program kapanırken silinir."""
+    try:
+        if dosya.stat().st_size > ZIP_TOPLAM:
+            return []
+        veri = dosya.read_bytes()
+    except OSError:
+        return []
+    out, hedef, toplam, konum, desen = [], None, 0, 0, re.compile(B64_BELGE)
+    while (m := desen.search(veri, konum)):
+        ham = _B64_OBEK.match(veri, m.start()).group(0)
+        konum = m.start() + len(ham)                       # öbeğin içindeki imzalar yeniden sayılmaz
+        if m.group(1) in (b"iVBORw0KGgo", b"/9j/4", b"SUkqA", b"TU0AK") and veri[max(0, m.start() - 8):m.start()] == b";base64,":
+            continue                                       # web sayfasına gömülü resim
+        obek = re.sub(rb"\\[rn]|[\r\n]", b"", ham).replace(b"\\/", b"/")
+        obek = obek.rstrip(b"=")
+        try:
+            cozulen = base64.b64decode(obek + b"=" * (-len(obek) % 4))
+        except (ValueError, binascii.Error):
+            continue
+        toplam += len(cozulen)
+        if toplam > ZIP_TOPLAM or len(out) >= KLASOR_SINIRI:
+            break
+        if hedef is None:
+            hedef = Path(tempfile.mkdtemp(prefix="kvkk-b64-"))
+            _EYP_GECICI.append(hedef)
+        y = hedef / f"{dosya.stem[:40]}__{len(out) + 1:03d}{_b64_tur(cozulen)}"
+        y.write_bytes(cozulen)
+        out += eyp_ac(y) if y.suffix in ARSIVLER else [str(y)]
+    return out
 
 
 def dosyalari_ac(yollar) -> list:

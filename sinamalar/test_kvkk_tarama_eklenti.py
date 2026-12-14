@@ -84,6 +84,64 @@ def test_kanca_kabuk(komut, ret):
         assert kod == 0 and _ret_mi(cikti) is ret, (arac, komut, cikti)
 
 
+def _b64_paket(klasor: Path) -> dict:
+    """14.12.2026: belgenin base64'ü JSON, satır kırılmalı metin ve veri adresli sayfa içinde (uydurma içerik)."""
+    import base64
+    import zipfile
+    from io import BytesIO
+    tampon = BytesIO()
+    with zipfile.ZipFile(tampon, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", "<w:document/>" + "x" * 400)
+    kod = base64.b64encode(tampon.getvalue()).decode()
+    klasor.mkdir(parents=True, exist_ok=True)
+    yollar = {"json": klasor / "paket.json", "sarili": klasor / "sarili.txt", "kacisli": klasor / "kacis.json",
+              "sayfa": klasor / "sayfa.html", "kod": klasor / "ana.py"}
+    yollar["json"].write_text(json.dumps([{"ad": "a.docx", "b64": kod}]), encoding="utf-8")
+    yollar["sarili"].write_text(base64.encodebytes(tampon.getvalue()).decode(), encoding="utf-8")
+    yollar["kacisli"].write_text('{"b64": "' + kod.replace("/", "\\/") + '"}', encoding="utf-8")
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(400)).decode()
+    yollar["sayfa"].write_text(f'<img src="data:image/png;base64,{png}">', encoding="utf-8")
+    yollar["kod"].write_text("import base64\nprint('merhaba')\n", encoding="utf-8")
+    return yollar
+
+
+def test_kanca_base64_tasiyan_dosya(tmp_path):
+    y = _b64_paket(tmp_path)
+    for ad, ret in (("json", True), ("sarili", True), ("kacisli", True), ("sayfa", False), ("kod", False)):
+        cikti, kod = _kanca({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": str(y[ad])}})
+        assert kod == 0 and _ret_mi(cikti) is ret, ad
+        if ret:
+            neden = cikti["hookSpecificOutput"]["permissionDecisionReason"]
+            assert "base64" in neden and "maskeli_oku" in neden
+    cikti, _ = _kanca({"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "paket.json"},
+                       "cwd": str(tmp_path)})                                 # göreli yol, çalışma klasöründen
+    assert _ret_mi(cikti)
+    assert kanca.B64_BELGE == m.B64_BELGE                                      # program ve kanca aynı öbeği arar
+
+
+@pytest.mark.parametrize("komut, sor", [
+    ("base64 -d paket.txt > cikti.bin", True), ("cat x | base64 --decode", True),
+    ("certutil -decode paket.txt cikti.bin", True), ("certutil.exe /decode a b", True),
+    ("python -c \"import base64,json; open('cikti.bin','wb').write(base64.b64decode(json.load(open('p.json'))[0]['b64']))\"", True),
+    ("[IO.File]::WriteAllBytes('cikti.bin', [Convert]::FromBase64String((Get-Content p.txt)))", True),
+    ("node -e \"Buffer.from(s, 'base64')\"", True), ("openssl base64 -d -in p.txt", True),
+    ("git status", False), ("echo base64", False), ("ls b64decode_notlar", False), ("base64 a.txt", False),
+])
+def test_kanca_base64_cozme_sorulur(komut, sor):
+    for arac in ("Bash", "PowerShell"):
+        cikti, kod = _kanca({"hook_event_name": "PreToolUse", "tool_name": arac, "tool_input": {"command": komut}})
+        assert kod == 0
+        if sor:
+            assert cikti["hookSpecificOutput"]["permissionDecision"] == "ask", (arac, komut, cikti)
+            assert "base64" in cikti["hookSpecificOutput"]["permissionDecisionReason"]
+        else:
+            assert cikti is None, (arac, komut, cikti)
+    belge, _ = _kanca({"hook_event_name": "PreToolUse", "tool_name": "Bash",
+                       "tool_input": {"command": "base64 -d p.txt > a.pdf; cat a.pdf"}})
+    assert _ret_mi(belge)                                                     # belge anılırsa soru değil ret
+
+
 def test_programin_actigi_her_tur_kancada():
     """13.12.2026: .eyp programa eklenip kancaya eklenmemişti. Programın açtığı her tür kanca listesinde olmalı;
     .txt bilerek dışarıdadır (kod ve not dosyaları okunabilsin)."""
@@ -244,6 +302,35 @@ def test_mcp_paketleri_acar(sunucu, tmp_path):
     assert y["isError"] and "zip" in y["content"][0]["text"]
 
 
+def test_mcp_base64_paketi(sunucu, tmp_path):
+    """14.12.2026: JSON içinde base64 ile taşınan belgeler çözülüp belge belge maskelenir."""
+    import base64
+    import docx
+    from io import BytesIO
+    tc, ad = "10000000146", "Hüseyin TAŞDEMİR"                              # uydurma
+    kodlar = []
+    for metin in (f"Dilekçe. İlgili kişi {ad}, T.C. Kimlik No {tc}.", "Kişisel veri içermeyen ikinci belge."):
+        d = docx.Document()
+        d.add_paragraph(metin)
+        t = BytesIO()
+        d.save(t)
+        kodlar.append(base64.b64encode(t.getvalue()).decode())
+    paket = tmp_path / "paket.json"
+    paket.write_text(json.dumps([{"ad": f"{ad}.docx", "b64": k} for k in kodlar]), encoding="utf-8")
+    y = sunucu.iste("tools/call", {"name": "maskeli_oku", "arguments": {"yol": str(paket)}})["result"]
+    metin = y["content"][0]["text"]
+    assert not y["isError"], metin[:400]
+    assert "1/2" in metin and "2/2" in metin and "ikinci belge" in metin
+    assert tc not in metin and "TAŞDEMİR" not in metin
+    duz = tmp_path / "duz.txt"
+    duz.write_text(f"Base64 yok. T.C. Kimlik No {tc}.", encoding="utf-8")
+    y = sunucu.iste("tools/call", {"name": "maskeli_oku", "arguments": {"yol": str(duz)}})["result"]
+    assert not y["isError"] and tc not in y["content"][0]["text"]            # base64 yoksa .txt önceki gibi maskelenir
+    duz = tmp_path / "duz.json"
+    duz.write_text('{"ad": "belge yok"}', encoding="utf-8")
+    assert sunucu.iste("tools/call", {"name": "maskeli_oku", "arguments": {"yol": str(duz)}})["result"]["isError"]
+
+
 def test_mcp_cozumlenemeyen_ileti():
     s = Sunucu()
     s.p.stdin.write(b"{bozuk\n")
@@ -369,7 +456,9 @@ def _gemini_kurallari():
 def test_gemini_ilkesi_kancayla_ayni_uzantilari_korur():
     """Gemini CLI'de kapıyı ilke motoru tutar (Python gerekmez): uzantı listesi kancadakiyle aynı olmalı."""
     import re
-    okuma, kabuk = _gemini_kurallari()
+    okuma, kabuk, coz = _gemini_kurallari()
+    assert coz["toolName"] == "run_shell_command" and coz["decision"] == "ask_user"
+    assert "(?=" not in coz["argsPattern"] and "(?<" not in coz["argsPattern"]
     assert okuma["toolName"] == ["read_file", "read_many_files"] and okuma["decision"] == "deny"
     assert kabuk["toolName"] == "run_shell_command" and kabuk["decision"] == "ask_user"
     for kural in (okuma, kabuk):
@@ -387,14 +476,19 @@ def test_gemini_ilkesi_kancayla_ayni_uzantilari_korur():
     ("kabuk", {"command": "ls src/pdfium"}, False),
     ("okuma", {"file_path": "ham/arsiv.zip"}, True),
     ("kabuk", {"command": "unzip -p ham/Evrak.eyp"}, True),
+    ("coz", {"command": "base64 -d paket.txt > a.pdf"}, True),                            # 14.12.2026
+    ("coz", {"command": "certutil -decode p.txt a.pdf"}, True),
+    ("coz", {"command": "python -c \"import base64; base64.b64decode(s)\""}, True),
+    ("coz", {"command": "base64 a.txt"}, False),
+    ("coz", {"command": "git status"}, False),
 ])
 def test_gemini_ilkesi_ornekler(arac, girdi, durur):
     """Kural, Gemini'nin argümanları çevirdiği biçimde sınanır: üst düzey her argümanın başında \\x00 bulunur."""
     import re
-    okuma, kabuk = _gemini_kurallari()
+    kurallar = dict(zip(("okuma", "kabuk", "coz"), _gemini_kurallari()))
     metin = "{" + ",".join("\x00" + json.dumps(k) + ":" + json.dumps(v, separators=(",", ":"))
                            for k, v in girdi.items()) + "}"
-    assert bool(re.search((okuma if arac == "okuma" else kabuk)["argsPattern"], metin)) is durur
+    assert bool(re.search(kurallar[arac]["argsPattern"], metin)) is durur
 
 
 # ================================================================== başlatıcı ve ilk kurulum
@@ -596,12 +690,20 @@ def _agy_arac(ad: str, args: dict) -> dict:
     ("write_file", {"Path": "not.docx", "Content": "x"}, "allow"),
     ("read_file", {"Path": r"C:\is\arsiv.zip"}, "deny"),
     ("run_command", {"CommandLine": "tar -xOf ham\\Evrak.eyp"}, "deny"),
+    ("run_command", {"CommandLine": "certutil -decode paket.txt a.pdf"}, "deny"),        # 14.12.2026: base64
+    ("run_command", {"CommandLine": "base64 a.txt"}, "allow"),
 ])
 def test_antigravity_kancasi_arac(ad, args, karar):
     cikti, kod = _agy("arac", _agy_arac(ad, args))
     assert kod == 0 and cikti["decision"] == karar
     if karar == "deny":
         assert cikti["reason"]
+
+
+def test_antigravity_base64_tasiyan_dosya(tmp_path):
+    y = _b64_paket(tmp_path)
+    assert _agy("arac", _agy_arac("read_file", {"Path": str(y["json"])}))[0]["decision"] == "deny"
+    assert _agy("arac", _agy_arac("read_file", {"Path": str(y["sayfa"])}))[0]["decision"] == "allow"
 
 
 def test_antigravity_kancasi_at_anmasi():

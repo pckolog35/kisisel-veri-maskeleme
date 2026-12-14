@@ -18,6 +18,7 @@ oraya yapıştırın. `ham` klasörüne asıl belgeler, `maskeli` klasörüne ma
    - Diğer sonuç ya da hata: kullanıcıya bildir ve dur.
 4. `[KİŞİ#1]`, `[IBAN#1]` gibi etiketleri tahmin edip doldurma.
 5. Maskeli kopyada açık kalmış ad ya da numara görürsen yanıtında yineleme; kullanıcıya hangi satırda olduğunu söyle.
+6. Bir `.json` ya da `.txt` dosyası belgenin base64 kodunu taşıyorsa kodu çözüp belgeyi açma; kullanıcıya bildir ve dur.
 
 Maskeli kopya anonim sayılmaz ve kişisel veri olarak kalabilir. Kurum kuralına ve 6698 sayılı Kanunun 9. maddesine
 uygunluk kullanıcının sorumluluğundadır.

@@ -5,7 +5,7 @@ Kişisel Veri Maskeleme Claude Code kancası: belgenin asıl hâlinin sohbete ok
 - Kullanım: python -I eklenti/kanca.py   (eklentinin hooks/hooks.json dosyası çağırır)
   Ek uzantı: KISISEL_VERI_MASKELEME_UZANTI=".txt;.md" ortam değişkeni (varsayılan listeye eklenir)
   Antigravity: python -I eklenti/kanca.py --agy arac|ileti   (kökteki hooks.json çağırır; her durumda karar JSON'u basar)
-Son güncelleme: 2026-12-13 (zip ve e-Yazışma paketi de durdurulur)
+Son güncelleme: 2026-12-14 (base64 ile taşınan belge: çözme komutu sorulur, belge izli dosya okunmaz)
 """
 import json
 import os
@@ -21,6 +21,42 @@ UZANTILAR = {".pdf", ".docx", ".doc", ".docm", ".xlsx", ".xlsm", ".xltx", ".xltm
 GUVENLI = {"ls", "dir", "get-childitem", "gci", "test-path", "mkdir", "md", "new-item", "cp", "copy", "copy-item", "mv",
            "move", "move-item", "ren", "rename-item", "stat", "du", "cd", "set-location", "pwd", "echo", "explorer",
            "explorer.exe", "start", "invoke-item", "ii", "get-filehash", "sha256sum"}
+# Base64 ile taşınan belge (14.12.2026): belge bir .json ya da .txt içine base64 olarak konursa uzantı listesi onu
+# tanımaz; dosyayı okuyup çözen komut maskelemeyi atlatırdı. Çözme komutu kullanıcıya sorulur; dosyanın içinde belge
+# başlangıcının (PDF, zip/Office, eski Office, PNG, JPEG, TIFF) base64'ü ve ardından uzun bir öbek varsa dosya okunmaz.
+# Aynı örüntü tarama.py içinde B64_BELGE adıyla durur (sınama ikisinin aynı olduğunu denetler).
+# Öbek satır kırılmalı (base64 -w 76) ya da JSON kaçışlı (\\n, \\/) olabilir.
+B64_BELGE = rb"(JVBERi0|UEsDB[A-Za-z0-9+/]|0M8R4KGx|iVBORw0KGgo|/9j/4|SUkqA|TU0AK)(?:[A-Za-z0-9+/\r\n]|\\[rn/]){200}"
+B64_RESIM = (b"iVBORw0KGgo", b"/9j/4", b"SUkqA", b"TU0AK")    # web sayfasına gömülü (data:…;base64,) resim sayılmaz
+B64_TARAMA_SINIRI = 64 * 1024 * 1024
+B64_COZ = re.compile(r"""\bbase64\b[^|;&\n]*\s(?:-d|--decode|-D)\b|\bcertutil(?:\.exe)?\s+[-/]decode\b|frombase64string|"""
+                     r"""\b(?:\w*b64decode|decodebytes|a2b_base64)\b|\batob\s*\(|\bopenssl\s+(?:base64|enc)\b[^|;&\n]*\s-d\b|"""
+                     r"""buffer\.from\s*\([^)]*base64""", re.I)
+COZ_SOR = ("Kişisel Veri Maskeleme: komut base64 çözüyor. Base64 içinde taşınan belge çözülürse maskelenmeden okunur. "
+           "Çözülen içerik bir belge (PDF, Word, Excel, fotoğraf) ise belge dosyasını maskeli_oku aracına verin; değilse onaylayın.")
+B64_YONLENDIR = ("Kişisel Veri Maskeleme: bu dosyanın içinde base64 ile taşınan belge var ({ad}); asıl hâli sohbete "
+                 "okunmaz ve çözülmez. maskeli_oku aracını dosya yoluyla çağır; araç içindeki belgeleri bu bilgisayarda "
+                 "maskeler.")
+
+
+def b64_belge_var(yol: str, cwd: str = "") -> bool:
+    """Dosyanın ilk 64 MB'ında base64 ile taşınan belge izi var mı. Okunamayan ya da olmayan dosyada False (Read aracı
+    kendi hatasını verir)."""
+    p = yol.strip().strip("\"'")
+    if cwd and not os.path.isabs(p):
+        p = os.path.join(cwd, p)
+    try:
+        with open(p, "rb") as f:
+            veri = f.read(B64_TARAMA_SINIRI)
+    except (OSError, ValueError):
+        return False
+    for m in re.finditer(B64_BELGE, veri):
+        if m.group(1) in B64_RESIM and veri[max(0, m.start() - 8):m.start()] == b";base64,":
+            continue
+        return True
+    return False
+
+
 YONLENDIR = ("Kişisel Veri Maskeleme: bu belgenin asıl hâli sohbete okunmaz. İçeriği gerekiyorsa maskeli_oku aracını "
              "çağır (yol: {ad}); araç belgeyi bu bilgisayarda maskeler ve yalnız maskeli metni verir. Araç metin vermezse "
              "belgeyi başka yoldan okuma, sebebi kullanıcıya bildir.")
@@ -107,16 +143,25 @@ def karar(girdi: dict):
     if arac == "Read":
         yol = giris.get("file_path") or ""
         belgeler = [yol] if belge_mi(yol) else []
+        if not belgeler and yol and b64_belge_var(yol, girdi.get("cwd") or ""):
+            return _ret(B64_YONLENDIR.format(ad=os.path.basename(yol.replace("\\", "/")))), 0
     elif arac in ("Bash", "PowerShell"):
-        belgeler = komut_okur_mu(giris.get("command") or "")
+        komut = giris.get("command") or ""
+        belgeler = komut_okur_mu(komut)
+        if not belgeler and B64_COZ.search(komut):
+            return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                                      "permissionDecisionReason": COZ_SOR}}, ensure_ascii=False), 0
     else:
         return None, 0
     if not belgeler:
         return None, 0
     ad = ", ".join(sorted({os.path.basename(b.replace("\\", "/")) for b in belgeler}))
+    return _ret(YONLENDIR.format(ad=ad)), 0
+
+
+def _ret(neden: str) -> str:
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                              "permissionDecisionReason": YONLENDIR.format(ad=ad)}},
-                      ensure_ascii=False), 0
+                                              "permissionDecisionReason": neden}}, ensure_ascii=False)
 
 
 # --- Antigravity (agy) -------------------------------------------------------------------------------------------
@@ -150,8 +195,13 @@ def karar_agy(tur: str, girdi: dict) -> dict:
         if not metinler:        # yol alanı yoksa neyin okunacağı bilinemez
             return agy_ret(tur, "Kişisel Veri Maskeleme kancası okunacak dosyanın yolunu bulamadı; araç durduruldu.")
         belgeler = [v for v in metinler if belge_mi(v)]
+        b64 = [v for v in metinler if not belgeler and b64_belge_var(v)]
+        if b64:
+            return agy_ret(tur, B64_YONLENDIR.format(ad=os.path.basename(b64[0].replace("\\", "/"))))
     elif arac == "run_command":
         belgeler = [b for v in metinler for b in komut_okur_mu(v)]
+        if not belgeler and any(B64_COZ.search(v) for v in metinler):   # Antigravity'de "sor" kararı yok: durdurulur
+            return agy_ret(tur, COZ_SOR.replace("değilse onaylayın", "değilse komutu kullanıcı kendisi çalıştırsın"))
     else:
         return {"decision": "allow"}
     if not belgeler:
