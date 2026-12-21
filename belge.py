@@ -125,7 +125,7 @@ def ocr(img, dpi=None, dil=None, psm=3) -> OcrMetni:
         raise OcrHatasi("Tesseract programı çalıştırılamadı") from None
     if r.returncode != 0:
         raise OcrHatasi(f"Tesseract hata kodu {r.returncode}")
-    satirlar, sozcukler, sira, gt, gn, gd = {}, [], [], 0.0, 0, 0
+    satirlar, sozcukler, guvenler, sira, gt, gn, gd = {}, [], [], [], 0.0, 0, 0
     for i, satir in enumerate(cikti.decode("utf-8", errors="replace").splitlines()):
         p = satir.split("\t")
         if i == 0 or len(p) < 12 or p[0] != "5":
@@ -141,13 +141,16 @@ def ocr(img, dpi=None, dil=None, psm=3) -> OcrMetni:
             sira.append(anahtar)
         satirlar[anahtar].append(w)
         sozcukler.append((float(x), float(y), float(x + gen), float(y + yuk), w, anahtar[0], anahtar[1]))
+        guvenler.append(0.0)
         try:
             gv = max(0.0, float(p[10]))
+            guvenler[-1] = gv
             gt, gn, gd = gt + gv * len(w), gn + len(w), gd + (len(w) if gv < 60 else 0)
         except ValueError:
             pass
     m = OcrMetni("".join(" ".join(satirlar[a]) + "\n" for a in sira))
     m.sozcukler = sozcukler
+    m.sozcuk_guven = guvenler        # sozcukler ile aynı sırada (iki geçiş birleştirilirken kırıntı ayıklanır)
     m.guven = gt / gn if gn else 0.0
     m.dusuk = gd / gn if gn else 1.0
     return m

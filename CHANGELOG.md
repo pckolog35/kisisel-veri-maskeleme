@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+### Sürüm 0.29.6 (21.12.2026)
+
+- **Taranmış sayfada atlanan satır tamamlanır.** Çizgili form ve sık yazılı sayfada yazı tanıma bazı satırları hiç okumayabiliyordu; okunan satırlar düzgün olduğu için sayfa tam sayılıyordu. Artık sayfadaki yazı bölgesinin ne kadarının okunduğu ölçülür; pay düşükse sayfa iki ayrı kipte yeniden okunur ve eksik satırlar yerine konur. Tam okunan sayfada ek okuma yapılmaz.
+- **Eksik kalan sayfa bildirilir.** Yeniden okumadan sonra da okunamayan yazı kalırsa program sayfa numarasıyla uyarır. El yazısı, imza ve kaşe de bu uyarıya yol açabilir.
+- **Yan yana imza alanlarındaki adlar.** Taranmış belgede "Adı Soyadı" etiketi aynı satırda yinelendiğinde, iki nokta okunmadığında ya da ad bozuk okunduğunda ad açık kalabiliyordu. Artık etiketin ardındaki ad, ad listesinde olmasa da maskelenir.
+
 ### Sürüm 0.29.5 (14.12.2026)
 
 - **Base64 ile taşınan belge de korunur.** Belgenin base64 kodu bir `.json` ya da `.txt` dosyasında taşınınca kanca dosyayı tanımıyordu; kod çözülüp belge maskelenmeden okunabiliyordu. Artık kanca içinde base64 ile taşınan PDF, Word, Excel, sunum, zip ya da resim bulunan dosyanın doğrudan okunmasını durdurur ve `maskeli_oku` aracına yönlendirir. Satır kırılmalı ve JSON kaçışlı kodlar da tanınır; web sayfasındaki veri adresli resimler sayılmaz.

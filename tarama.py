@@ -79,7 +79,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.29.5"
+SURUM = "0.29.6"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
@@ -293,7 +293,7 @@ class Maskeleyici:
                                                       self._devam)]
             # OCR'lı imza bloğu: bozuk okunmuş el yazısı ad, ad listesine dayanmadan bağlamdan maskelenir (30.11.2026)
             if ocr:
-                araliklar += [(b, e, "KİŞİ", s[b:e]) for b, e in K.imza_blogu_araliklari(s)
+                araliklar += [(b, e, "KİŞİ", s[b:e]) for b, e in K.imza_blogu_araliklari(s) + K.ocr_ad_etiketi_araliklari(s, self.firma_kalsin)
                               if not (kurum and K.kurum_kisisi_mi(s, b, e))]
             # tireli çift soyadın ikinci parçası ("Çağla ŞİMŞEK-YILDIZ") adla birlikte gider (26.11.2026 deneme)
             araliklar = [(b, _tireli_soyad(s, e), t, d) if t == "KİŞİ" else (b, e, t, d) for b, e, t, d in araliklar]
@@ -903,7 +903,7 @@ def goruntu_oku(img) -> dict:
             adim.append("yön güvenle")
     if en_iyi != (0, False):
         adim.append(f"yön {en_iyi[0]}" + (" ayna" if en_iyi[1] else ""))
-    sonuc, s_puan = None, (0, 0)
+    sonuc, s_puan, s_g, kapsam = None, (0, 0), None, 1.0     # s_g: seçilen okumanın görüntüsü
     if belge or en_puan[0] >= 3:                    # görselde (tabela, levha) şeritte en az 3 sık sözcük tutmalı
         # yazı satırlarının kapsadığı bölge (kenar payıyla) okunur: fotoğrafın yazısız dokusu (çimen, duvar, masa) OCR'a
         # sözcük kırıntısı ürettirip okumayı "güvenilmez"e düşürüyor ve süreyi katlıyordu. Dışarıda yazı satırı yoktur.
@@ -941,9 +941,9 @@ def goruntu_oku(img) -> dict:
             # en az 2 sık sözcük: düzeltme silik sayfadan "Geni ede bü" gibi kırıntı çıkarıp oranla "güvenilir"
             # geçirebiliyordu (08.11.2026, örnek 09); yön şüpheli okuma da seçilmez
             if puan[0] >= 2 and puan > s_puan and _guvenilir(metin, g):
-                sonuc, s_puan = metin, puan
+                sonuc, s_puan, s_g = metin, puan, g
             elif sonuc is None and _yuksek_guven(metin, g):
-                sonuc, s_puan = metin, (max(puan[0], 0), puan[1])
+                sonuc, s_puan, s_g = metin, (max(puan[0], 0), puan[1]), g
                 adim.append("yüksek güven")
             if s_puan[0] >= OCR_YETERLI_DIL:
                 break
@@ -956,7 +956,7 @@ def goruntu_oku(img) -> dict:
             metin = _ocr_goruntu(g)
             deneme += 1
             if (_okuma_puani(metin, g)[0] >= 2 and _guvenilir(metin, g)) or _yuksek_guven(metin, g):
-                sonuc = metin
+                sonuc, s_g = metin, g
         egiksiz = getattr(hazir, "egiksiz", None)
         if sonuc is None and egiksiz is not None and belge and not sure_doldu():
             # eğiklik ölçüsü çizim ve tablo çizgilerine kanıp sayfayı döndürebiliyor (12.11.2026: gerçek kapak/çizim
@@ -965,7 +965,7 @@ def goruntu_oku(img) -> dict:
             metin = _ocr_goruntu(g)
             deneme += 1
             if (_okuma_puani(metin, g)[0] >= 2 and _guvenilir(metin, g)) or _yuksek_guven(metin, g):
-                sonuc = metin
+                sonuc, s_g = metin, g
                 adim.append("eğiklik düzeltmesiz")
         if sonuc is None and belge and not sure_doldu(1.5):
             # TABLO GEÇİŞİ (taranmış puantaj listesi): silik ya da gölgeli tek sayfa tabloda otomatik
@@ -977,11 +977,103 @@ def goruntu_oku(img) -> dict:
                 metin = _tess_ocr(g, dpi=96, psm=psm)
                 deneme += 1
                 if (_okuma_puani(metin, g)[0] >= 2 and _guvenilir(metin, g)) or _yuksek_guven(metin, g):
-                    sonuc = metin
+                    sonuc, s_g = metin, g
                     adim.append(f"tablo geçişi psm {psm}")
                     break
-    return {"metin": sonuc, "yazi": belge or sonuc is not None, "belge": belge, "deneme": deneme, "adim": adim, "kesildi": kesildi,
+        if sonuc is not None and belge and _cv() is not None:
+            sonuc, eklenen, okuma, kapsam = _eksik_satir_tamamla(sonuc, s_g, lambda: sure_doldu(1.5))
+            deneme += okuma
+            if eklenen:
+                adim.append(f"eksik satır tamamlandı ({eklenen})")
+    return {"metin": sonuc, "kapsam": round(kapsam, 2), "yazi": belge or sonuc is not None, "belge": belge, "deneme": deneme, "adim": adim, "kesildi": kesildi,
             "satir": satir, "alan": round(alan, 3), "kagit": round(kagit, 2), "sure": round(time.perf_counter() - t0, 1)}
+
+
+def _ocr_satirlari(m) -> list:
+    """OcrMetni sözcüklerini okuma sırasıyla satırlara toplar: [[(x0, y0, x1, y1, sözcük, güven), …], …]."""
+    satirlar = {}
+    for (x0, y0, x1, y1, w, b, s), g in zip(m.sozcukler, m.sozcuk_guven):
+        satirlar.setdefault((b, s), []).append((x0, y0, x1, y1, w, g))
+    return list(satirlar.values())
+
+
+def _ortulmeyen(satir, kutular) -> int:
+    """Satırın, öteki geçişte hiçbir sözcük kutusunun örtmediği harf sayısı. Güveni 60'ın altındaki ve tek harflik
+    sözcük (mühür, imza, çizgi kırıntısı) sayılmaz."""
+    n = 0
+    for x0, y0, x1, y1, w, g in satir:
+        if g < 60 or sum(c.isalnum() for c in w) < 2:
+            continue
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if not any(a - 3 <= cx <= c + 3 and b - 3 <= cy <= d + 3 for a, b, c, d in kutular):
+            n += len(w)
+    return n
+
+
+def _satir_birlestir(s1, s2) -> tuple:
+    """Aynı görüntünün iki OCR okumasının satırlarını konuma göre birleştirir; (satırlar, öteki okumadan eklenen satır sayısı).
+    Esas okuma, ötekinin gördüğü yazıyı daha az atlayandır. Ötekinde olup esasta hiç okunmamış yazı taşıyan satır
+    bütünüyle (etiketi değerinden kopmasın, maskeleme bağlamı bozulmasın) sayfadaki yerine eklenir. Aynı yazıyı esasta
+    parça hâlinde taşıyan satır, eklenen satırda aynen varsa düşer; farklı okunmuşsa ikisi de kalır."""
+    k1, k2 = ([w[:4] for s in x for w in s] for x in (s1, s2))
+    e1 = [_ortulmeyen(s, k1) for s in s2]            # birinci okumanın atladığı
+    e2 = [_ortulmeyen(s, k2) for s in s1]            # ikinci okumanın atladığı
+    esas, ek = (s1, [s for s, n in zip(s2, e1) if n >= 3]) if sum(e1) <= sum(e2) \
+        else (s2, [s for s, n in zip(s1, e2) if n >= 3])
+
+    def orta(s):
+        return sum((w[1] + w[3]) / 2 for w in s) / len(s)
+
+    cikti = [(s, orta(s)) for s in esas]
+    for s in ek:
+        y, boy = orta(s), max(w[3] - w[1] for w in s)
+        sozcuk = {w[4] for w in s}
+        ayni = [i for i, (e, ey) in enumerate(cikti) if abs(ey - y) <= boy * 0.6 and {w[4] for w in e} <= sozcuk]
+        if ayni:
+            yer = ayni[0]
+            cikti = [c for i, c in enumerate(cikti) if i not in ayni]
+        else:
+            yer = max((i + 1 for i, (_, ey) in enumerate(cikti) if ey <= y), default=0, key=lambda i: cikti[i - 1][1])
+        cikti.insert(yer, (s, y))
+    return [s for s, _ in cikti], len(ek)
+
+
+def _satir_metni(satirlar) -> str:
+    return "".join(" ".join(w[4] for w in s) + "\n" for s in satirlar)
+
+
+def gecis_birlestir(m1, m2) -> tuple:
+    """İki OCR okumasını (OcrMetni) birleştirir: (metin, öteki okumadan eklenen satır sayısı)."""
+    satirlar, n = _satir_birlestir(_ocr_satirlari(m1), _ocr_satirlari(m2))
+    return _satir_metni(satirlar), n
+
+
+def _eksik_satir_tamamla(metin, g, sure_doldu) -> tuple:
+    """Güvenilir okunmuş ama yazı bölgesinin bir bölümü sözcük kutusu taşımayan sayfayı tek blok (psm 6) ve sütunlu satır
+    (psm 4) kipleriyle yeniden okur, atlanan satırları yerine ekler. Çizgili formda ve sık yazılı sayfada otomatik bölümleme
+    satır atlayabiliyor; okunan satırlar düzgün olduğu için güven ölçüsü bunu göstermiyordu (21.12.2026).
+    Dönüş: (metin, eklenen satır, okuma sayısı, yazı bölgesinin okunan payı)."""
+    kapsam, eklenen, okuma = _kapsama(metin, g), 0, 0
+    for psm in (6, 4):
+        if kapsam >= YG_KAPSAMA or sure_doldu():
+            break
+        okuma += 1
+        try:
+            m = _tess_ocr(g, dpi=96, psm=psm)
+        except OcrHatasi:                # eldeki güvenilir okuma atılmaz; kapsama düşük kaldığı için sayfa uyarıyla bildirilir
+            continue
+        if not K.ocr_guvenilir(m) or K.ocr_yon_supheli(m):
+            continue
+        once = _ocr_satirlari(metin)
+        satirlar, _ = _satir_birlestir(once, _ocr_satirlari(m))
+        yeni = OcrMetni(_satir_metni(satirlar))
+        yeni.sozcukler = [(*w[:5], 0, i) for i, s in enumerate(satirlar) for w in s]
+        yeni.sozcuk_guven = [w[5] for s in satirlar for w in s]
+        yeni.guven, yeni.dusuk = min(metin.guven, m.guven), max(metin.dusuk, m.dusuk)
+        yeni_kapsam = _kapsama(yeni, g)
+        if yeni_kapsam > kapsam:             # esas ikinci okuma olabilir: "eklenen" sayısına değil kapsamaya bakılır
+            metin, eklenen, kapsam = yeni, eklenen + max(1, len(satirlar) - len(once)), yeni_kapsam
+    return metin, eklenen, okuma, kapsam
 
 
 def _tablo_secenekleri(img):
@@ -1714,7 +1806,7 @@ def gorsel_oku(kaynak: Path) -> dict:
                 # güvenilirlik hattın kararıdır: yazı satırındaki sözcüklerle ölçülmüş olabilir (doku kırıntısı hariç)
                 sayfalar[i].update({"ocr": o["metin"] or "", "guvenilir": o["metin"] is not None, "yazi": o["yazi"],
                                     "adim": o["adim"], "deneme": o["deneme"], "bos": _bos_sayfa(is_[2]),
-                                    "ikinci": o.get("ikinci", False),
+                                    "ikinci": o.get("ikinci", False), "kapsam": o.get("kapsam", 1.0),
                                     **{a: o[a] for a in ("belge", "satir", "alan", "kagit", "sure", "kesildi")}})
             isler.clear()
 
@@ -3013,6 +3105,13 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
         if kesik:
             uyari.append(f"sayfa {', '.join(kesik[:5])}: okuma süresi doldu, sayfa eksik okunmuş olabilir; bilgisayar yoğun "
                          "değilken yeniden deneyin ya da temiz kopyayı asıl belgeyle karşılaştırın")
+        atlanan = [str(i) for i, p in enumerate(veri["sayfalar"], 1)
+                   if p.get("guvenilir") and p.get("kapsam", 1.0) < YG_KAPSAMA and str(i) not in kesik]
+        if atlanan:
+            uyari.append(f"sayfa {', '.join(atlanan[:5])}"
+                         + (f" ve {len(atlanan) - 5} sayfa daha" if len(atlanan) > 5 else "")
+                         + ": sayfadaki yazının bir bölümü okunamadı (el yazısı, imza, kaşe ya da silik satır olabilir); "
+                           "temiz kopyayı asıl belgeyle karşılaştırın")
         ikinci = [str(i) for i, p in enumerate(veri["sayfalar"], 1) if p.get("ikinci") and p.get("guvenilir")]
         if ikinci:
             uyari.append(f"sayfa {', '.join(ikinci[:5])}" + (f" ve {len(ikinci) - 5} sayfa daha" if len(ikinci) > 5 else "")

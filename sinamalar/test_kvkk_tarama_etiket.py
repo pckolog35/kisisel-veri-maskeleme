@@ -700,20 +700,30 @@ def test_elle_eklenen_terim_geri_alinir(tmp_path, monkeypatch):
         i = k.search(aranan, "1.0")
         k.tag_add("sel", i, f"{i}+{len(aranan)}c")
 
+    def acik(kok, aranan):
+        """Aranan metni gösteren önizleme açık mı? Dosya diske pencereden önce düşer; yalnız dosyaya bakmak yetmez."""
+        return any(x.search(aranan, "1.0") for w in kok.winfo_children() if isinstance(w, tk.Toplevel)
+                   and w.title().startswith("Temiz kopya") for x in hepsi(w) if isinstance(x, tk.Text))
+
     def adim(kok, n=0, kalan=200):
         try:
             tablo = next(x for x in hepsi(kok) if isinstance(x, ttk.Treeview))
-            hazir = [lambda: len(tablo.get_children()) == 1 and "Buğday" in kopya(),
-                     lambda: "[TERİM#1]" in kopya(), lambda: "Buğday" in kopya()][n]()
+            try:
+                hazir = [lambda: len(tablo.get_children()) == 1 and "Buğday" in kopya(),
+                         lambda: "[TERİM#1]" in kopya() and acik(kok, "[TERİM#1]"), lambda: "Buğday" in kopya()][n]()
+                if hazir and n == 0:
+                    tablo.selection_set(tablo.get_children()[0])
+                    kok.update()
+                    bas(kok, "Önizle")
+                    hazir = acik(kok, "Buğday")             # sonuç pencereye henüz işlenmediyse önizleme açılmaz
+            except (PermissionError, FileNotFoundError):    # kopya o an yazılıyor (Windows kilidi): hazır değil, yeniden bakılır
+                hazir = False
             if not hazir and kalan:
                 kok.after(100, adim, kok, n, kalan - 1)
                 return
             assert hazir, n
             gorulen.append(n)
             if n == 0:
-                tablo.selection_set(tablo.get_children()[0])
-                kok.update()
-                bas(kok, "Önizle")
                 sec(ust(kok), "Buğday")
                 bas(ust(kok), "Seçileni maskele")
             elif n == 1:

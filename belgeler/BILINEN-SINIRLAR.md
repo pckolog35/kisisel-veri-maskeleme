@@ -54,6 +54,13 @@ Açık kalanlar: soyadı gündelik sözcük olan ve bağlamsız geçen ad ("Sevg
 ön ad ("Vali Aydın …"), "-ia" ve "-eli" ile biten yabancı soyad. Fazla silinenlerin çoğu kişi adı taşıyan sokak ve
 mahalledir; bunlar adres olarak silinir.
 
+## Okunamayan ve eksik okunan taranmış sayfalar
+
+Fotoğraf, çizim, el yazısı ve çok düşük çözünürlüklü (150 dpi ve altı) tarama okunamayabilir. Güvenilir okunamayan sayfa
+temiz sayılmaz ve temiz kopyaya alınmaz. Bir bölümü okunan sayfada eksik satırlar ikinci okumayla tamamlanmaya çalışılır;
+yine okunamayan yazı kalırsa program sayfa numarasıyla uyarır. Uyarı çıkmaması her satırın okunduğunu garanti etmez.
+Yazılı sayfayı 300 dpi ile yeniden taratmak denenebilir.
+
 ## Ad ve adres kör ölçümü (24.11.2026)
 
 Kuralları görmeden yazılmış, bilerek zorlaştırılmış 200 uydurma metin (140 kişisel veri içeren, 60 tuzak; 322 ad ve adres). Her

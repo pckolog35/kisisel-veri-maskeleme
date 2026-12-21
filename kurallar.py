@@ -2862,6 +2862,37 @@ def imza_basligi_mi(satir: str) -> bool:
     return 0 < len(ks) <= 12 and all(ks) and "g" in ks and not re.search(r"\d{3,}", satir)
 
 
+# OCR'lı form satırında yan yana ad alanları ("Adı Soyadı AD SOYAD Adı Soyadı AD SOYAD"): iki nokta okunmamış, etiket ya da
+# ad bozuk okunmuş olabilir; değer ad listesine bakılmadan etiketten sonraki sözcüklerden alınır (21.12.2026)
+_OCR_AD_ETIKETI = re.compile(r"(?<![a-z0-9])ad[i1l]?[ \t]*(?:ve[ \t]*)?soyad[i1l]?(?![a-z0-9])[^\w\n]{0,8}")
+_OCR_ALAN_SONU = frozenset("adi adl ad1 ad soyadi soyad1 soyadl soyad unvani unvan gorevi gorev imza imzasi tarih tarihi birimi birim tc "
+                           "kimlik sicil no telefon tel adresi adres kurumu kurum firma eposta baba ana anne dogum".split())
+
+
+def ocr_ad_etiketi_araliklari(metin: str, firma_haric: bool = False) -> list:
+    """OCR satırında ad etiketinin ardındaki en çok 4 sözcük (sonraki etikete, sıradan sözcüğe ya da küçük harfe kadar)."""
+    sik, nadir, soyad = _ad_listeleri()
+    kat, ar = katla_esit(metin), []
+    for m in _OCR_AD_ETIKETI.finditer(kat):
+        satir_sonu = metin.find("\n", m.end())
+        sinir = len(metin) if satir_sonu < 0 else satir_sonu
+        obek = []
+        for w in re.finditer(r"\S+", metin[m.end():sinir]):
+            ham = w.group(0).strip(".,;:&()[]/|-")
+            k = katla(ham)
+            if len(obek) == 4 or not ham[:1].isupper() or "[" in w.group(0) or k in _OCR_ALAN_SONU or k in _IMZA_KORU:
+                break
+            soyad_mi = bool(obek) and k in soyad and katla(obek[-1][2]) in sik | nadir     # "Deniz TAŞ": taş aynı zamanda sözcük
+            if not soyad_mi and (k in YER_KURUM or k in KURUM_SONEKI or k in KISALTMALAR
+                                 or (sozluk_sozcugu(k) and k not in sik and k not in nadir and k not in soyad)):
+                break
+            obek.append((m.end() + w.start(), m.end() + w.end(), ham))
+        if any(sum(c.isalpha() for c in h) >= 3 for _, _, h in obek) \
+                and not (firma_haric and _FIRMA_SOZCUGU.match(katla_esit(metin[obek[-1][1]:obek[-1][1] + 60]))):
+            ar.append((obek[0][0], obek[-1][1]))
+    return ar
+
+
 def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3) -> list:
     """İmza başlık satırının altındaki en çok satir_sayisi satırda kişi adı sayılan öbeklerin (başlangıç, bitiş)
     aralıkları. Öbek: boşlukla ayrılmış, büyük harfle başlayan, unvan/kurum/yer sözcüğü olmayan sözcükler; içinde en az bir
