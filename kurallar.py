@@ -32,7 +32,22 @@ from pathlib import Path
 #   "hukuk_belgesi": true yazılırsa avukat ve hukuk belgesi ayarı açılır (varsayılan kapalı; ayrıntı kirmizi_sebepleri).
 #   "gunluk": false yazılırsa yerel tarama günlüğü (tarama-gunlugu.jsonl: zaman, belge özeti, karar, sayılar) tutulmaz.
 #   "gunluk_gun": günlük satırının kaç gün duracağı (varsayılan 180, 0 = süresiz).
-AYAR_KLASORU = Path(os.environ.get("KVKK_TARAMA_AYAR") or Path(os.environ.get("APPDATA", Path.home())) / "KVKK-Tarama")
+
+
+def _ayar_klasoru() -> Path:
+    """Ayar klasörü. Kullanıcı klasörü yalnız gerekince sorulur: ev dizini tanımsız hizmet hesabında Path.home() hata
+    verip programı açılışta düşürüyordu; boş APPDATA da çalışma klasörünü gösteriyordu (22.12.2026)."""
+    if v := os.environ.get("KVKK_TARAMA_AYAR"):
+        return Path(v)
+    if v := os.environ.get("APPDATA"):
+        return Path(v) / "KVKK-Tarama"
+    try:
+        return Path.home() / "KVKK-Tarama"
+    except RuntimeError:
+        return Path(__file__).resolve().parent / "KVKK-Tarama"
+
+
+AYAR_KLASORU = _ayar_klasoru()
 AYAR_DOSYASI = AYAR_KLASORU / "ayarlar.json"
 
 
@@ -54,7 +69,9 @@ def _ayar_yolu(ad: str):
 
 
 def kurum_alanlari() -> tuple:
-    return tuple(str(a).lower().lstrip("@.") for a in ayarlar().get("kurum_eposta_alanlari", []) if str(a).strip())
+    v = ayarlar().get("kurum_eposta_alanlari") or []         # null da boş liste sayılır (22.12.2026)
+    v = [v] if isinstance(v, str) else v if isinstance(v, list) else []      # başka türü ayar_sorunu() bildirir
+    return tuple(str(a).strip().lower().lstrip("@.") for a in v if a and str(a).strip(" @."))
 
 
 def kurum_kisi_epostalari(metin: str) -> list:
@@ -65,7 +82,7 @@ def kurum_kisi_epostalari(metin: str) -> list:
     for m in RE_EPOSTA.finditer(metin):
         kadi, _, alan = m.group(0).partition("@")
         alan_k = alan.lower()
-        if any(alan_k == a or alan_k.endswith("." + a) for a in alanlar) and kadi.lower() not in ROL_ADRESLERI:
+        if any(alan_k == a or alan_k.endswith("." + a) for a in alanlar) and katla(kadi) not in ROL_ADRESLERI:
             out.append((m.start(), m.end(), m.group(0)))
     return out
 
@@ -107,7 +124,7 @@ def katla_esit(s: str) -> str:
 # Biçimi kesin olanlar her belgede silinir; numaralı etiket ([TC#1]) aynı değerin eşitliğini gösterir.
 _YB = r"[^\S\r\n]"                       # yatay boşluk: numara satır sınırını aşamaz (sahte birleşme yok)
 _AYR = r"(?:[^\S\r\n]|-)?"
-_IB = r"(?:[^\S\r\n]{1,3}|[^\S\r\n]?\r?\n|[-./\u2010-\u2015])?"      # tire ve nokta da grup ayracı: "TR33-0006-…" (09.11.2026 kırmızı takım)
+_IB = r"(?:[^\S\r\n]{1,3}|[^\S\r\n]?\r?\n|[-./_\u2010-\u2015])?"      # tire ve nokta da grup ayracı: "TR33-0006-…" (09.11.2026 kırmızı takım)
 RE_TC = re.compile(r"(?<!\d)\d{11}(?!\d)")
 # OCR ve elle yazım TC'yi bölebilir ("123 456 789 01", "100-000-001-46"); ayraçlı biçim yalnız algoritma tutarsa sayılır.
 # Haneler arası 1-3 boşluk: kutulu form alanından kopyalanan metin "1  2  3 …" (09.11.2026)
@@ -181,7 +198,8 @@ RE_VKN_EK = re.compile(r"(?<![a-z])(?:(?:vkn|vergi[ \t]*(?:kimlik[ \t]*)?(?:no|n
                        r"|v\.[ \t]?d\.|vergi[ \t]+daires[a-z]{0,4})[^\d\n]{0,40}?(?<!\d)(\d{10})(?!\d)")
 RE_IBAN = re.compile(r"\bTR" + _IB + r"\d{2}(?:" + _IB + r"\d{4}){5}" + _IB + r"\d{2}\b", re.I)
 # Gruplaması kaymış yazım ("TR 7800 0100 0800 …", 01.11.2026 sözleşme örneği): 24 hane, araya tek boşluk; mod 97 şart
-RE_IBAN_SERBEST = re.compile(r"\bTR(?:[ \t.\-/\u2010-\u2015]{0,3}\d){24}(?!\d)", re.I)
+# alt çizgi ve satır sonu da ayraçtır ("TR33_0006_…", kaymış grupla alt satıra taşan numara; 22.12.2026)
+RE_IBAN_SERBEST = re.compile(r"\bTR(?:[ \t.\-/_\u2010-\u2015]{0,3}(?:\r?\n[ \t]{0,3})?\d){24}(?!\d)", re.I)
 RE_IBAN_OCR = re.compile(r"\bTR[0-9Oo][0-9Oo \t]{18,34}[0-9Oo]", re.I)   # OCR'da 0↔O karışır
 # Bozuk OCR'lı IBAN (26.11.2026, taranmış e-Arşiv faturası bildirimi): "TR 33 0006 1OO5 l978 …", "TRS3 …", virgül ya da
 # dik çizgi ayracı, "1R33". Her öbek en az bir gerçek rakam taşır (sözcük yutulmaz: "… 26 ZİRAAT"); toplam 22-26 rakam
@@ -210,11 +228,13 @@ def _iban_ocr_aday(s: str, etiketli: bool = False) -> str | None:
         return None
     return "TR" + benzer.translate(_IB_HARF)
 # "+90 (5xx) …" parantezli yazım (08.11.2026 ölçümünde maskelenmeden geçtiği görüldü)
-_AYR_G = r"(?:[^\S\r\n]|[-./\u2010-\u2015])?"         # telefonda nokta da ayraçtır ("0532.418.77.28", 09.11.2026)
-RE_GSM = re.compile(r"(?<![\d.])(?:\+90|0090|0)(?:" + _YB + r"|-)?\(?5\d{2}\)?" + _AYR_G + r"\d{3}" + _AYR_G + r"\d{2}" + _AYR_G
+_AYR_G = r"(?:[^\S\r\n]|[-./*_\u2010-\u2015])?"         # telefonda nokta da ayraçtır ("0532.418.77.28", 09.11.2026)
+# Nokta yalnız rakamdan sonra geliyorsa numarayı böler ("Tel.0532…" etikettir). Baştaki 0'dan sonra nokta, eğik çizgi ya
+# da yıldız ancak numaranın kalanı da gruplu yazılmışsa ayraçtır ("0.5321112233" ondalık sayıdır; 22.12.2026)
+RE_GSM = re.compile(r"(?<!\d)(?<!\d\.)(?:(?:\+90|0090)" + _AYR_G + r"|0(?:" + _YB + r"|-|[./*_](?=\(?5\d{2}[^0-9A-Za-z\s]))?)\(?5\d{2}\)?" + _AYR_G + r"\d{3}" + _AYR_G + r"\d{2}" + _AYR_G
                     + r"\d{2}(?!\d)(?!\.\d)")
 # Alışılmadık gruplama (09.11.2026 kırmızı takım): "0532 1234 569", kutulu formdan "0 5 3 2  1 2 3  4 5  6 7"
-RE_GSM_SERBEST = re.compile(r"(?<![\d.,])(?:\+?90|0090|0)[ \t]?\(?5(?:\)?[ \t.\-]{0,2}\d){9}(?!\d)(?![.,]\d)")
+RE_GSM_SERBEST = re.compile(r"(?<!\d)(?<!\d[.,])(?:\+?90|0090|0)[ \t]?\(?5(?:\)?[ \t.\-*_]{0,2}\d){9}(?!\d)(?![.,]\d)")
 # Başında 0 olmayan numara yalnız telefon etiketiyle sayılır (10 haneli VKN 5 ile başlayabilir); etiket alt satırda olabilir
 RE_GSM_ETIKETLI = re.compile(r"(?i)(?<![A-Za-zÇĞİÖŞÜçğıöşü])(?:tel|telefon|gsm|cep|mobil|irtibat)[a-zçğıöşü]{0,3}(?:[ \t]*(?:no|numarası|numarasi|nosu|tel|telefonu))?[\s:.|]{1,8}(5\d{2}" + _AYR_G + r"\d{3}" + _AYR_G + r"\d{2}" + _AYR_G + r"\d{2})(?!\d)")
 # OCR telefonun bir hanesini işarete/harfe çevirebilir ("0505 /77 14 20", 08.11.2026 bozulma sınaması): yalnız OCR
@@ -224,7 +244,7 @@ RE_GSM_OCR_ETIKET = re.compile(r"(?<![a-z])(?:cep|gsm|tel|telefon|mobil)[a-z]{0,
                                r"(?![0-9])")
 RE_EPOSTA = re.compile(r"\b[a-zA-Z0-9çğıöşüÇĞİÖŞÜ._%+-]{1,64}@[a-zA-Z0-9çğıöşüÇĞİÖŞÜ.-]{1,253}\.[a-zA-Z]{2,}\b")
 # Örümcekten saklanan yazım: "ad.soyad [at] gmail [dot] com", "ad (et) gmail (nokta) com" (09.11.2026)
-RE_EPOSTA_GIZLI = re.compile(r"(?i)\b[a-z0-9._%+-]{1,64}[ \t]*[\[(][ \t]*(?:at|et)[ \t]*[\])][ \t]*[a-z0-9-]+"
+RE_EPOSTA_GIZLI = re.compile(r"(?i)\b[a-z0-9._%+-]{1,64}[ \t]*[\[({][ \t]*(?:at|et|@)[ \t]*[\])}][ \t]*[a-z0-9-]+"
                              r"(?:[ \t]*(?:[\[(][ \t]*(?:dot|nokta)[ \t]*[\])]|\.)[ \t]*[a-z]{2,})+"
                              # parantezsiz "ad at gmail dot com" (09.11.2026 kırmızı takım; "et" fiil olduğu için yalnız "at")
                              r"|\b[a-z0-9._%+-]{1,64}[ \t]+at[ \t]+[a-z0-9-]+(?:[ \t]+(?:dot|nokta)[ \t]+[a-z]{2,})+"
@@ -241,13 +261,26 @@ RE_EPOSTA_OCR_SERVIS = re.compile(r"(?i)(?<![a-z0-9._%+-])[a-z0-9][a-z0-9._%+-]{
 # Ödeme kartı numarası (12.11.2026 kırmızı takım 3. tur): 15, 16 ya da 19 hane, Luhn sağlaması ve kart kuruluşu öneki
 # (Visa 4, Mastercard 51-55 ve 2221-2720, Amex 34/37, Troy 9792). Rastgele 16 hanenin onda biri Luhn'dan geçtiği için
 # önek de aranır; MERSİS numarası 0 ile başladığından tutmaz.
-RE_KART = re.compile(r"(?<![\d.,])\d(?:[ \t\-]?\d){14,18}(?!\d)(?![.,]\d)")
+RE_KART = re.compile(r"(?<!\d)(?<!\d[.,])\d(?:[ \t\-._/]?\d){14,18}(?!\d)(?![.,]\d)")     # nokta, alt çizgi: 22.12.2026
+_KART_DORTLU = re.compile(r"\d{4}([ \t\-._/])\d{4}\1\d{4}\1\d{4}(?!\d)")
+
+
+def kart_araliklari(metin: str) -> list:
+    """[(başlangıç, bitiş)]. Numaranın ardına güvenlik kodu ya da son kullanma tarihi yazılmışsa ("… 1111 123") dizi
+    uzadığı için sağlama tutmuyordu; ilk dört dörtlü ayrıca denenir (22.12.2026)."""
+    out = []
+    for m in RE_KART.finditer(metin):
+        if kart_gecerli(m.group(0)):
+            out.append((m.start(), m.end()))
+        elif (k := _KART_DORTLU.match(metin, m.start())) and kart_gecerli(k.group(0)):
+            out.append((k.start(), k.end()))
+    return out
 
 
 def kart_gecerli(s: str) -> bool:
     # gruplama kartın yazılışı olmalı: bitişik ya da 4-4-4-4, 4-6-5 (Amex), 4-4-4-4-3; tablo satırındaki
     # "1200 3400 560 7800" gibi sayı dizisi kart sayılmaz
-    gruplar = [len(g) for g in re.split(r"[ \t\-]", s.strip()) if g]
+    gruplar = [len(g) for g in re.split(r"[ \t\-._/]", s.strip()) if g]
     if len(gruplar) > 1 and gruplar not in ([4, 4, 4, 4], [4, 6, 5], [4, 4, 4, 4, 3]):
         return False
     s = re.sub(r"\D", "", s)
@@ -306,23 +339,28 @@ RE_MAC = re.compile(r"(?<![0-9A-Fa-f:-])((?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}
 RE_MAC_NOKTALI = re.compile(r"(?<![0-9A-Fa-f.])([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4})(?![0-9A-Fa-f]|\.[0-9A-Fa-f])")
 RE_IPV6 = re.compile(r"(?<![0-9A-Fa-f:])((?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}"
                      r"|(?:[0-9A-Fa-f]{1,4}:){1,6}(?::[0-9A-Fa-f]{1,4}){1,6})(?![0-9A-Fa-f:])")
-RE_PLAKA_TIRE = re.compile(r"(?<![\w.,-])(0[1-9]|[1-7]\d|8[01])-([A-PR-VYZ]{1,3})-(\d{2,5})(?![\w-]|[.,]\d)")
+# noktalı yazım ("34.ABC.123") da aynı kurala bağlıdır: yalnız araç bağlamında plakadır (22.12.2026)
+RE_PLAKA_TIRE = re.compile(r"(?<![\w-])(?<!\d[.,])(0[1-9]|[1-7]\d|8[01])[-.]([A-PR-VYZ]{1,3})[-.](\d{2,5})(?![\w-]|[.,]\d)")
 _AYR_S = r"(?:[ \t]|[-./])?"
 RE_SABIT_TEL_ETIKETLI = re.compile(r"(?<![a-z])(?:cep|gsm|tel|telefon|faks|fax|irtibat|sabit[ \t]*hat|santral)[a-z]{0,3}"
                                    r"[ \t]*(?:(?:no|numarasi|nosu)[ \t]*)?(?:[:.][ \t]*)?"
                                    r"(\(?(?:\+?90[ \t]?|0)?\(?[2-4]\d{2}\)?" + _AYR_S + r"\d{3}" + _AYR_S + r"\d{2}" + _AYR_S
                                    + r"\d{2})(?!\d)")
-RE_SABIT_TEL_90 = re.compile(r"(?<![\d.])(?:\+90|0090)[ \t-]?\(?[2-4]\d{2}\)?" + _AYR_S + r"\d{3}" + _AYR_S + r"\d{2}"
+RE_SABIT_TEL_90 = re.compile(r"(?<!\d)(?<!\d\.)(?:\+90|0090)[ \t-]?\(?[2-4]\d{2}\)?" + _AYR_S + r"\d{3}" + _AYR_S + r"\d{2}"
                              + _AYR_S + r"\d{2}(?!\d)")
 RE_TC_ETIKETLI_SATIR = re.compile(r"(?<![a-z])(?:t\.?[ \t]*c\.?[ \t]*(?:kimlik[ \t]*)?(?:no|numarasi)|kimlik[ \t]*(?:no|numarasi)"
                                   r"|tckn|tc[ \t]*kimlik)[a-z]{0,3}(?:[ \t]*[:：.\-])?\s*(\d(?:\s{0,3}\d){10})(?!\d)")
 RE_TC_HARFLI = re.compile(r"(?<![\dA-Za-z])(\d+[A-Za-z]\d+)(?![\dA-Za-z])")
 RE_PASAPORT = re.compile(r"(?<![A-Za-z0-9])([USZ][ \t]?\d{8})(?![A-Za-z0-9])")             # Türk pasaportu; yanında "pasaport" olmalı
-RE_SOSYAL = re.compile(r"(?<![\w@.])@([A-Za-z0-9_][A-Za-z0-9_.]{1,28}[A-Za-z0-9_])(?![\w@])")
-RE_PROFIL = re.compile(r"(?i)(?:https?://)?(?:www\.|tr\.|m\.)?(?:linkedin\.com/in|facebook\.com|instagram\.com|twitter\.com|x\.com"
+# Yazılım metnindeki işaret sözcükleri ("@Override", "@media") hesap adı değildir; "netflix.com" içindeki "x.com" da
+# (22.12.2026)
+RE_SOSYAL = re.compile(r"(?<![\w@.])@(?!(?:[Oo]verride|media|import|charset|keyframes|supports|font-face|param|returns?|throws|see"
+                       r"|[Dd]eprecated|SuppressWarnings|Autowired|Test|staticmethod|classmethod|dataclass|property)\b(?!\.\w))([A-Za-z0-9_][A-Za-z0-9_.]{1,28}[A-Za-z0-9_])(?![\w@])")
+RE_PROFIL = re.compile(r"(?i)(?<![a-z0-9çğıöşü-])(?:https?://)?(?:www\.|tr\.|m\.)?(?:linkedin\.com/in|facebook\.com|instagram\.com|twitter\.com|x\.com"
                        r"|tiktok\.com|youtube\.com)/@?(?:0[2-5]\d{2}(?:[ .\-]\d{2,4}){2,3}(?!\d)|[A-Za-z0-9_.%\-]{2,}/?)")
 # Etiketsiz plaka: il kodu, 1-3 harf (Q, W, X ve Türkçe harf yok), harf sayısına göre 2-5 hane; birim kısaltması değil
-RE_PLAKA_SERBEST = re.compile(r"(?<![\w.,])(0[1-9]|[1-7]\d|8[01])[ \t]([A-PR-VYZ]{1,3})[ \t](\d{2,5})(?![\w]|[.,]\d)")
+# Virgül ve nokta yalnız rakamdan sonra engeldir ("1,34 ABC"); "araç,34 ABC 123" plakadır (22.12.2026)
+RE_PLAKA_SERBEST = re.compile(r"(?<!\w)(?<!\d[.,])(0[1-9]|[1-7]\d|8[01])[ \t]([A-PR-VYZ]{1,3})[ \t](\d{2,5})(?![\w]|[.,]\d)")
 _PLAKA_DEGIL = {"TL", "KG", "KM", "LT", "CM", "MM", "M", "G", "T", "AD", "NO", "KW", "MW", "GR", "ML", "HA", "DA", "SA",
                 "DK", "AY", "TON", "KVA", "KWH", "BIN", "MT", "ADT", "DE", "DA", "VE", "ILE", "BU", "EN", "PM", "AM", "MS",
                 "SN", "OR", "YA", "LTD", "AS", "TC", "RG", "SK", "MD", "MAD", "KHK", "CB", "BKZ", "S", "SY", "NR", "YD", "MV", "KV"}
@@ -365,7 +403,7 @@ def plaka_serbest_mi(m) -> bool:
 # rakam taşıyan sözcükte Latin karşılığına çevrilir; yalnız Kiril yazılmış sözcüğe dokunulmaz (12.11.2026 kırmızı takım).
 _GORUNMEZ = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064"
                        "\u2066-\u206f\u3164\ufeff\uffa0]")
-_BENZER_K, _BENZER_L = ("\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u04c0\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7\u03a5\u03bf", "ABEKMHOPCTXaeopcyxijsIABEZHIKMNOPTXYo")
+_BENZER_K, _BENZER_L = ("\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u04c0\u0405\u0406\u0408\u0423\u04ae\u043a\u0501\u051b\u051d\u04bb\u04cf\u0261\u03f9\u03f2\u03f3\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7\u03a5\u03bf", "ABEKMHOPCTXaeopcyxijsISIJYYkdqwhlgCcjABEZHIKMNOPTXYo")
 _BENZER = str.maketrans(_BENZER_K, _BENZER_L)
 _KARMA = re.compile(r"\S+")
 
@@ -379,8 +417,17 @@ def _sil_tablosu() -> dict:
             if cp not in kalan and unicodedata.category(chr(cp)) in ("Cf", "Cc", "Mn", "Me")}
 
 
+# Satırı ya da hücreyi bölen denetim karakterleri silinmez, satır sonuna (sekmeye) çevrilir: silinince iki sözcük
+# birleşip adı ve etiketi gizliyordu. Kalan denetim karakterleri düz ASCII metinde de silinir (22.12.2026).
+_BOLEN = str.maketrans({**dict.fromkeys("\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029", "\n"), "\x07": "\t", "\x1f": "\t"})
+_DENETIM = re.compile("[\x00-\x08\x0e-\x1b\x7f-\x9f]")
+# Haneleri tek tek ayıran ayırıcı satır sonu değildir, silinir; alt alta iki tam numara birleşmez (22.12.2026)
+_HANE_ARASI = re.compile("(?<![0-9])[0-9](?:[\x07\x0b\x0c\x1c-\x1f\x85\u2028\u2029][0-9]){4,}(?![0-9])")
+
+
 def gorunmez_temizle(s: str) -> str:
-    s = _GORUNMEZ.sub("", s)
+    s = _HANE_ARASI.sub(lambda m: re.sub("[^0-9]", "", m.group(0)), _GORUNMEZ.sub("", s))
+    s = _DENETIM.sub("", s.translate(_BOLEN))
     if not s.isascii():
         s = unicodedata.normalize("NFC", s).translate(_sil_tablosu())   # "S"+U+0327 → "Ş" (27.11.2026 dış denetim)
 
@@ -405,9 +452,17 @@ ROL_ADRESLERI = {"info", "bilgi", "iletisim", "destek", "basvuru", "evrak", "kep
 
 # Etiketli alanlar: etiketin kendisi kalır, DEĞERİ silinir ("Doğum Tarihi: [silindi]").
 # (tür, etiket örüntüsü, değer örüntüsü). Etiketler Türkçe/ASCII ve büyük/küçük harf duyarsız yazılır.
-_TARIH = (r"\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}[ \t]+(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul"
-          r"|ekim|kasim|aralik)[ \t]+\d{4}"     # "14 Mart 1991" (09.11.2026)
-          r"|\d{1,2}[ \t]\d{1,2}[ \t](?:19|20)\d{2}(?!\d)")     # "1 11 1985": yalnız etiket yanında (26.11.2026)
+# Yalnız doğum etiketinin yanında aranır. Ayraç çevresinde boşluk ("12 / 03 / 1985"), ayraçlı ay adı ("12-Mart-1985") ve
+# bitişik sekiz hane ("12031985", "19850312") 22.12.2026'da eklendi.
+_T_AY = r"(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)"
+_T_AYR = r"[ \t]{0,3}[./-][ \t]{0,3}"
+_TARIH4 = (r"\d{4}" + _T_AYR + r"\d{1,2}" + _T_AYR + r"\d{1,2}|\d{1,2}" + _T_AYR + r"\d{1,2}" + _T_AYR + r"\d{4}"
+           r"|\d{1,2}[ \t./-]{1,3}" + _T_AY + r"[ \t./-]{1,3}\d{4}"      # "14 Mart 1991" (09.11.2026)
+           r"|\d{1,2}[ \t]\d{1,2}[ \t](?:19|20)\d{2}(?!\d)"     # "1 11 1985": yalnız etiket yanında (26.11.2026)
+           r"|(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d{2}(?!\d)|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)")
+_TARIH = _TARIH4 + r"|\d{1,2}" + _T_AYR + r"\d{1,2}" + _T_AYR + r"\d{2}"
+# Yalın yıl: "2000 ve sonrası", "1990 yılından önce" gibi koşul cümlesi değer değildir
+_DOGUM_YILI = (r"(?:19|20)\d{2}(?![\d./'\u2019-])(?![ \t]*(?:[-–]|(?:ve(?:ya)?|ile|yil[a-z]*|once[a-z]*|sonra[a-z]*|ila|olan[a-z]*)(?![a-z])))")
 _SATIR = r"[^\n]{2,120}"
 # değer, iki noktayla biten bir sonraki etikette durur: "Baba Adı: ALİ  Ana Adı: AYŞE" (28.11.2026)
 _KELIMELER = (r"[a-z]+(?:[ \t]+(?![a-z]+(?:[ \t]+[a-z]+)?[ \t]*[:：])"
@@ -415,7 +470,8 @@ _KELIMELER = (r"[a-z]+(?:[ \t]+(?![a-z]+(?:[ \t]+[a-z]+)?[ \t]*[:：])"
 ETIKETLI_ALANLAR = [   # katlanmış (ASCII, küçük harf) metinde aranır; değer asıl metinden aynı konumla alınır
     # "Doğum Tarihi ve Yeri" / "Doğum Yeri ve Tarihi": değer yer, tarih ya da ikisi (01.11.2026, doldurulmuş form sınaması)
     ("DOĞUM", r"dogum\s*(?:tarihi|yeri)\s*(?:ve|/|-)\s*(?:yeri|tarihi)(?=[ \t]*[:：])", _SATIR),   # iki nokta şart: cümle değer sanılmasın
-    ("DOĞUM", r"dogum\s*(?:tarihi|t\.|yeri\s*(?:ve|/)\s*tarihi)|d\.\s*tarihi|d\.[ \t]?t\.", _TARIH),
+    ("DOĞUM", r"dogum\s*(?:tarihi|t\.|yeri\s*(?:ve|/)\s*tarihi)|d\.\s*tarihi|d\.[ \t]?t\.", _TARIH + "|" + _DOGUM_YILI),
+    ("DOĞUM", r"dogum\s*yili", _DOGUM_YILI),
     # yalın "Doğum:" ve "Doğ. Tar.:" (09.11.2026 kırmızı takım); değer tarih olmalı
     ("DOĞUM", r"dogum(?=[ \t]*[:：])|dog\.[ \t]*tar\.?|d\.[ \t]?t(?=[ \t]*[:：])", _TARIH),
     # "Nüfusa Kayıtlı Olduğu İl / İlçe: …" (12.11.2026 bağımsız denetim)
@@ -704,26 +760,29 @@ RE_KONUM = re.compile(r"(?<![\d.,])((?:3[5-9]|4[0-2])\.\d{3,8}[ \t]*[,;/][ \t]*(
 RE_VKN_YAPI = re.compile(r"(?<![a-z])(?:vkn|vergi[_ ]*(?:kimlik[_ ]*)?(?:no|numarasi))['\u2019]?[a-z]{0,3}[\"']?"
                          r"(?:[ \t]+(?:bilgisi|kaydi|degeri|numarasi|no|nosu))?[ \t]*(?:[:=][ \t]*)?[\"']?"
                          r"(\d{10})(?!\d)")
-RE_SGK = re.compile(r"(?<![a-z])sgk[ \t]*(?:sicil)?[ \t]*(?:no|numarasi)?['\u2019]?[a-z]{0,3}[ \t]*(?:[:.=][ \t]*)?(\d{13})(?!\d)")
+# Bitişik boşluk kümeleri uzun boşluk dizisinde katlanarak yavaşlıyordu (22.12.2026): her küme sabit bir parçayla denenir
+RE_SGK = re.compile(r"(?<![a-z])sgk(?:[ \t]*sicil)?(?:[ \t]*(?:no|numarasi))?['\u2019]?[a-z]{0,3}[ \t]*(?:[:.=][ \t]*)?(\d{13})(?!\d)")
 RE_PASAPORT_ETIKET = re.compile(r"(?<![a-z])(?:pasaport|passport)[a-z]{0,6}[ \t]*(?:no|numarasi)?[a-z]{0,4}[ \t]*(?:[:=][ \t]*)?"
                                 r"([a-z]{1,2}[ \t]?\d{6,8}|\d{2}[ \t]\d{7})(?![a-z0-9])")
 # Türkiye dışı telefon: uluslararası önekli, gruplu yazım ("+995 555 14 22 08"); +90 ayrı örüntüdedir (24.11.2026)
 RE_YABANCI_TEL = re.compile(r"(?<![\w+])\+(?!90)[1-9]\d{0,2}[ \t.-]?\(?\d{1,4}\)?(?:[ \t.-]\d{2,4}){2,4}(?![\w]|[ \t.,/-]\d)"
                             r"(?![ \t]*(?:TL|₺|\$|€|USD|EUR|[Ee]uro|[Dd]olar|[Ll]ira))")
-RE_SICIL_YALIN = re.compile(r"(?<!ticaret )(?<!sanayi )(?<!esnaf )(?<!gemi )(?<!tapu )(?<![a-z])sicil[ \t]*[:=]?[ \t]+(\d{4,8})(?![\d.,/-]*\d)")
+# Telefon etiketinin yanındaki uluslararası numara gruplamasına bakılmadan sayılır: "Tel: +4915112345678", "Cep: 0044 …"
+RE_YABANCI_TEL_ETIKET = re.compile(r"(?<![a-z])(?:tel|telefon|gsm|cep|mobil|mobile|phone|irtibat|whatsapp|faks|fax)[a-z]{0,3}"
+                                   r"(?:[ \t]{1,5}(?:no|numarasi|nosu|tel|telefonu))?[\s:.|]{1,8}"
+                                   r"((?:\+|00)(?!90)[1-9](?:[ \t.\-/()]{0,3}\d){7,14})(?!\d)")
+RE_SICIL_YALIN = re.compile(r"(?<!ticaret )(?<!sanayi )(?<!esnaf )(?<!gemi )(?<!tapu )(?<![a-z])sicil(?:[ \t]{0,40}[:=])?[ \t]{1,40}(\d{4,8})(?![\d.,/-]*\d)")
 # İki nokta olmadan yazılan şifre: değer hem harf hem rakam taşır ("yeni şifresi Ab12cd34"); standart adları değer değildir
 RE_SIFRE_YALIN = re.compile(r"(?<![a-z])(?:sifre|parola|password)(?:si|m|n|niz|miz)?[a-z]{0,2}[ \t]+(?!(?:aes|sha|md5|rsa|iso|wpa|ts)\W?\d)"
                             r"(?=[^\s\"',;]{0,40}[a-z])(?=[^\s\"',;]{0,40}\d)([^\s\"',;]{6,64})")
 RE_DOGDU = re.compile(r"(?<![0-9])(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{1,2}[ \t]+(?:ocak|subat|mart|nisan|mayis|haziran|temmuz"
                       r"|agustos|eylul|ekim|kasim|aralik)[ \t]+\d{4})(?:['\u2019][a-z]{1,4})?(?:[ \t]+tarihinde)?"
                       r"(?:[ \t]+[a-z]+['\u2019]?(?:da|de|ta|te))?[ \t]+dog(?:du|mus)")
-RE_DOGUM_ALANI = re.compile(r"(?<![a-z])(?:dogum(?:[_ \t]*tarihi[a-z]{0,3})?|dob|birth[_ ]?date|date[_ ]of[_ ]birth)(?:[ \t]+(?:alani(?:na|nda)|olarak|kismina))?[\"']?[ \t]*(?:[:=][ \t]*)?[\"']?("
-                            r"\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{1,2}[ \t]+(?:ocak|subat|mart|nisan|mayis"
-                            r"|haziran|temmuz|agustos|eylul|ekim|kasim|aralik)[ \t]+\d{4})(?!\d)")
+RE_DOGUM_ALANI = re.compile(r"(?<![a-z])(?:dogum(?:[_ \t]*tarihi[a-z]{0,3})?|dob|birth[_ ]?date|date[_ ]of[_ ]birth)(?:[ \t]+(?:alani(?:na|nda)|olarak|kismina))?[\"']?[ \t]*(?:[:=][ \t]*)?[\"']?(" + _TARIH4 + r")(?!\d)")
 # "ip" sözcüğünün yanındaki dört grup: bütçe koduna benzeyen adres de ("10.20.30.41") IP sayılır
 RE_IP_ETIKET = re.compile(r"(?<![a-z])(?:ip|sunucu|modem|server|vpn)['\u2019]?[a-z]{0,4}[ \t]*(?:adresi?[a-z]{0,3}[ \t]*)?(?:[:=][ \t]*)?"
                           r"(\d{1,3}(?:\.\d{1,3}){3})(?![\d]|\.\d)")
-RE_PLAKA_BITISIK = re.compile(r"(?<![\w.,-])(0[1-9]|[1-7]\d|8[01])([A-PR-VYZ]{1,3})(\d{2,5})(?![\w-]|[.,]\d)")
+RE_PLAKA_BITISIK = re.compile(r"(?<![\w-])(?<!\d[.,])(0[1-9]|[1-7]\d|8[01])([A-PR-VYZ]{1,3})(\d{2,5})(?![\w-]|[.,]\d)")
 
 
 def _ek_bulgular(metin: str, kat: str) -> list:
@@ -733,6 +792,7 @@ def _ek_bulgular(metin: str, kat: str) -> list:
         b += [(m.start(1), m.end(1), "ANAHTAR", m.group(1)) for m in rx.finditer(metin)]
     b += [(m.start(), m.end(), "TELEFON", m.group(0)) for m in RE_YABANCI_TEL.finditer(metin)
           if 9 <= sum(c.isdigit() for c in m.group(0)) <= 15]
+    b += [(m.start(1), m.end(1), "TELEFON", metin[m.start(1):m.end(1)]) for m in RE_YABANCI_TEL_ETIKET.finditer(kat)]
     b += [(m.start(1), m.end(1), "SİCİL", m.group(1)) for m in RE_SICIL_YALIN.finditer(kat)
           if not re.fullmatch(r"(?:19|20)\d{2}", m.group(1))]
     for rx, tur in ((RE_SIFRE, "ŞİFRE"), (RE_SIFRE_YALIN, "ŞİFRE"), (RE_CVV, "CVV"), (RE_SKT, "SKT"), (RE_GSM_ARDI, "GSM"), (RE_GSM_PARANTEZ, "GSM"), (RE_SGK, "SİCİL"),
@@ -759,7 +819,9 @@ def _ek_bulgular(metin: str, kat: str) -> list:
           if not RE_KAYIT_NO_ONU.search(kat[max(0, m.start() - 30):m.start()])]
     b += [(m.start(1), m.end(1), "KONUM", m.group(1)) for m in RE_KONUM.finditer(metin)
           if re.search(r"(?<![a-z])(?:konumu|evimin|evinin|ikamet|anlik konum|kurye)", kat[max(0, m.start() - 60):m.end() + 40])]
-    b += [(m.start(1), m.end(1), "VKN", m.group(1)) for m in RE_VKN_YAPI.finditer(kat) if vkn_gecerli(m.group(1))]
+    # "VKN bilgisi / kaydı / değeri" gevşek etikettir: denetim hanesi yine aranır (22.12.2026)
+    b += [(m.start(1), m.end(1), "VKN", m.group(1)) for m in RE_VKN_YAPI.finditer(kat)
+          if vkn_gecerli(m.group(1)) or not re.search(r"bilgisi|kaydi|degeri", m.group(0))]
     b += [(m.start(1), m.end(1), "IP", m.group(1)) for m in RE_IP_ETIKET.finditer(kat)
           if all(int(g) < 256 and (g == "0" or g[0] != "0") for g in m.group(1).split("."))]
     b += [(m.start(), m.end(), "PLAKA", m.group(0)) for m in RE_PLAKA_BITISIK.finditer(metin) if plaka_serbest_mi(m)
@@ -857,7 +919,7 @@ def bulgular(metin: str, ocr: bool = False) -> list:
     for m in RE_EPOSTA.finditer(metin):
         kadi, _, alan = m.group(0).partition("@")
         alan_k = alan.lower()
-        if not any(alan_k == a or alan_k.endswith("." + a) for a in kurum_alanlari()) and not ("." not in kadi and kadi.lower() in ROL_ADRESLERI and KAMU_ALANI.search(alan_k)):
+        if not any(alan_k == a or alan_k.endswith("." + a) for a in kurum_alanlari()) and not ("." not in kadi and katla(kadi) in ROL_ADRESLERI and KAMU_ALANI.search(alan_k)):
             b.append((m.start(), m.end(), "E-POSTA", m.group(0)))
     b += [(m.start(), m.end(), "E-POSTA", m.group(0)) for m in RE_EPOSTA_GIZLI.finditer(metin)]
     if ocr:
@@ -866,7 +928,7 @@ def bulgular(metin: str, ocr: bool = False) -> list:
             if re.search(r"[a-zçğıöşü]{3}", d) and "gov" not in d and not any(a in d for a in kurum_alanlari()):
                 b.append((m.start(1), m.end(1), "E-POSTA", m.group(1)))
         b += [(m.start(), m.end(), "E-POSTA", m.group(0)) for m in RE_EPOSTA_OCR_SERVIS.finditer(metin)]
-    b += [(m.start(), m.end(), "KART", m.group(0)) for m in RE_KART.finditer(metin) if kart_gecerli(m.group(0))]
+    b += [(s, e, "KART", metin[s:e]) for s, e in kart_araliklari(metin)]
     b += [(m.start(1), m.end(1), "DOĞUM", metin[m.start(1):m.end(1)]) for m in RE_DOGUMLU.finditer(kat)]
     b += [(m.start(g), m.end(g), "AİLE", m.group(g)) for m in RE_ANNE_BABA.finditer(metin) if _anne_baba_adli(m)
           for g in (1, 2)]
@@ -904,8 +966,10 @@ def bulgular(metin: str, ocr: bool = False) -> list:
     b += [(m.start(), m.end(), "HESAP", m.group(0)) for m in RE_SOSYAL.finditer(metin)]
     b += [(m.start(), m.end(), "PLAKA", m.group(0)) for m in RE_PLAKA_SERBEST.finditer(metin) if plaka_serbest_mi(m)]
     b += [(s, e, "ADRES", metin[s:e]) for m in RE_ADRES_BLOK.finditer(kat) for s, e in [_adres_son(metin, m)]]
-    b += [(m.start(1), m.end(1), "VKN", m.group(1)) for m in RE_VKN.finditer(kat) if vkn_gecerli(m.group(1))]
-    b += [(m.start(1), m.end(1), "VKN", m.group(1)) for m in RE_VKN_EK.finditer(kat) if vkn_gecerli(m.group(1))]
+    # açık etiketli on hane sağlama tutmasa da silinir (yanlış yazılmış ya da eksik okunmuş numara; 22.12.2026)
+    b += [(m.start(1), m.end(1), "VKN", m.group(1)) for m in RE_VKN.finditer(kat)]
+    b += [(m.start(1), m.end(1), "VKN", m.group(1)) for m in RE_VKN_EK.finditer(kat)
+          if m.group(0).startswith(("vkn", "vergi k", "vergi n")) or vkn_gecerli(m.group(1))]
     for (tur, rx), (_, _, desen) in zip(_ETIKET_RX, ETIKETLI_ALANLAR):
         for m in rx.finditer(kat):
             deger = metin[m.start(1):m.end(1)]
@@ -1035,7 +1099,9 @@ def ozel_terimler() -> list:
 
 def ayar_sorunu() -> str | None:
     """Ayar dosyası var ama okunamıyor ya da JSON değilse sebep; yoksa None. Bozuk ayar sessizce boş sayılırsa kurum
-    e-posta alanı, temiz klasör gibi ayarlar varsayılana döner ve kullanıcı bunu bilmez."""
+    e-posta alanı, temiz klasör gibi ayarlar varsayılana döner ve kullanıcı bunu bilmez. Eksik ad listesi de bildirilir."""
+    if sorun := liste_sorunu():
+        return sorun
     if not AYAR_DOSYASI.exists():
         return None
     try:
@@ -1044,7 +1110,11 @@ def ayar_sorunu() -> str | None:
         return f"ayar dosyası okunamadı ({e.__class__.__name__}): {AYAR_DOSYASI}"
     except ValueError:
         return f"ayar dosyası bozuk (JSON değil): {AYAR_DOSYASI}"
-    return None if isinstance(d, dict) else f"ayar dosyası beklenen biçimde değil: {AYAR_DOSYASI}"
+    if not isinstance(d, dict):
+        return f"ayar dosyası beklenen biçimde değil: {AYAR_DOSYASI}"
+    if not isinstance(d.get("kurum_eposta_alanlari"), (list, str, type(None))):
+        return f"ayar dosyasında \"kurum_eposta_alanlari\" liste olmalı: {AYAR_DOSYASI}"
+    return None
 
 
 def ayar_yaz(degisen: dict) -> None:
@@ -1235,54 +1305,58 @@ def tarihi_adli_kisi(kb: str) -> bool:
         and any(w in sik or w in nadir or w in soy for w in kalan)
 
 
+_LISTELER = ("adlar.txt", "adlar-nadir.txt", "soyadlar.txt", "sozcuk-adlar.txt", "sozcuk-soyadlar.txt", "yabanci-adlar.txt",
+             "sozcukler.txt", "genel-sozcukler.txt")
+
+
+def _liste_oku(ad: str) -> list:
+    """veri/ klasöründeki sözcük listesi. Eksik, boş ya da bozuk liste AyarHatasi verir: boş sayılınca program adları
+    tanımadan "temiz" çıktı üretiyordu (22.12.2026)."""
+    try:
+        out = [x.strip() for x in (VERI / ad).read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+    except (OSError, ValueError) as e:
+        raise AyarHatasi(f"program dosyası okunamadı ({e.__class__.__name__}): {VERI / ad}; programı yeniden kurun") from None
+    if not out:
+        raise AyarHatasi(f"program dosyası boş: {VERI / ad}; programı yeniden kurun")
+    return out
+
+
+def liste_sorunu() -> str | None:
+    """Ad ve sözcük listelerinden biri eksik ya da boşsa sebep; yoksa None (belge açılmadan, hızlı denetim)."""
+    for ad in _LISTELER:
+        try:
+            if (VERI / ad).stat().st_size:
+                continue
+        except OSError:
+            pass
+        return f"program dosyası eksik ya da boş: {VERI / ad}; programı yeniden kurun"
+    return None
+
+
 @lru_cache(maxsize=1)
 def _ad_listeleri():
-    """(sık adlar, nadir adlar, soyadlar) — veri/ klasöründeki harmanlanmış ad dizgisi listeleri (Wikidata CC0 ve açık ad listeleri); yoksa boş."""
-    def oku(ad):
-        try:
-            return frozenset(x.strip() for x in (VERI / ad).read_text(encoding="utf-8").splitlines()
-                             if x.strip() and not x.startswith("#"))
-        except OSError:
-            return frozenset()
-    return oku("adlar.txt"), oku("adlar-nadir.txt"), oku("soyadlar.txt")
+    """(sık adlar, nadir adlar, soyadlar) — veri/ klasöründeki harmanlanmış ad dizgisi listeleri (Wikidata CC0 ve açık ad listeleri)."""
+    return tuple(frozenset(_liste_oku(a)) for a in ("adlar.txt", "adlar-nadir.txt", "soyadlar.txt"))
 
 
 @lru_cache(maxsize=1)
 def _sozcuk_adlari():
     """(sözcük adlar, sözcük soyadlar, yabancı adlar): tek başına ad sayılmayan dizgiler. "Suzan Küçük", "Eylül Demirtaş":
     öteki sözcük kesin adsa (soyadsa) kişi sayılır (24.11.2026)."""
-    def oku(ad):
-        try:
-            return frozenset(x.strip() for x in (VERI / ad).read_text(encoding="utf-8").splitlines()
-                             if x.strip() and not x.startswith("#"))
-        except OSError:
-            return frozenset()
-    return oku("sozcuk-adlar.txt"), oku("sozcuk-soyadlar.txt"), oku("yabanci-adlar.txt")
+    return tuple(frozenset(_liste_oku(a)) for a in ("sozcuk-adlar.txt", "sozcuk-soyadlar.txt", "yabanci-adlar.txt"))
 
 
 @lru_cache(maxsize=1)
 def _sozcukler():
     """Sıradan sözcükler: mevzuat arşivinde küçük harfle geçenler (veri/sozcukler.txt) + Zemberek genel sözlüğü
     (veri/genel-sozcukler.txt, ad ve soyadlar çıkarılmış)."""
-    sozler = set()
-    for ad in ("sozcukler.txt", "genel-sozcukler.txt"):
-        try:
-            sozler |= {x.strip() for x in (VERI / ad).read_text(encoding="utf-8").splitlines()
-                       if x.strip() and not x.startswith("#")}
-        except OSError:
-            pass
-    return frozenset(sozler)
+    return frozenset(_liste_oku("sozcukler.txt") + _liste_oku("genel-sozcukler.txt"))
 
 
 @lru_cache(maxsize=1)
 def _cok_yaygin_adlar(n=100):
     """En sık n ad (adlar.txt sıklık sırasıyla yazılmıştır): "Ali", "Metin", "Deniz" sözlükte de olsa ad sayılır."""
-    try:
-        satir = [x.strip() for x in (VERI / "adlar.txt").read_text(encoding="utf-8").splitlines()
-                 if x.strip() and not x.startswith("#")]
-    except OSError:
-        satir = []
-    return frozenset(satir[:n])
+    return frozenset(_liste_oku("adlar.txt")[:n])
 
 
 _KURUM_KOKU = re.compile(r"(?:bakanlig|baskanlig|mudurlug|valilig|kaymakamlig|belediye|universite|fakulte|enstitu"
@@ -3283,6 +3357,16 @@ def unvan_araliklari(metin: str, esik: int = 1) -> list:
 # Her kural: (kategori, düzey, dayanak, örüntü, büyük-harf-duyarlı mı)
 # Örüntüler katlanmış (ASCII, küçük harf) metinde aranır; büyük-harf-duyarlı olanlar asıl metinde.
 _HARF = r"A-Za-zÇĞİÖŞÜçğıöşü"
+_DAMGA_ONU = r"(?:T\.?[ \t]?C\.?[ \t]+)?(?:\d{1,3}[ \t]?/[ \t]?\d{1,3}[ \t]+)?"
+_DAMGA_SONU = (r"(?:(?:(?:SAYFA|Sayfa|KOPYA|Kopya|NÜSHA|Nüsha)(?:[ \t]+(?:NO|No))?[ \t:]{0,4})?\d{1,3}[ \t]?/[ \t]?\d{1,3}"
+               r"|\d{1,2}[./-]\d{1,2}[./-]\d{4})")
+
+
+def _aralikli(soz: str) -> str:
+    """Damga sözcüğü, harfleri arasında en çok üç boşlukla; İ/I ve Ö/O ayrılmaz (OCR)."""
+    return r"[ \t]{0,3}".join({"İ": "[İI]", "Ö": "[ÖO]", "Ş": "[ŞS]"}.get(h, h) for h in soz)
+
+
 KIRMIZI_KURALLAR = [
     # --- Gizlilik dereceli evrak. Gizlilik Dereceli Belgelerde Uygulanacak Usul ve Esaslar Hakkında Yönetmelik
     #     (CB Kararı 25/4/2022-5529, RG 26/4/2022-31821) m.4/1: üç derece (Çok Gizli, Gizli, Hizmete Özel); m.8/1 damga
@@ -3292,7 +3376,12 @@ KIRMIZI_KURALLAR = [
     ("gizlilik dereceli evrak", "belge", "Gizlilik Dereceli Belgeler Yön. m.4/1, m.8/1; 657 m.31; TCK m.258; CB 2019/12 b.3, b.9",
      # Damga biçimi (m.8/1): büyük harf ve satırda TEK BAŞINA ("GİZLİ", "ÇOK GİZLİ", "- GİZLİ -"). Cümle veya başlık
      # içindeki kelime ("GİZLİ BİLGİLERİN KORUNMASI", "bilgiler gizli tutulur") damga sayılmaz.
-     r"(?m)^[^" + _HARF + r"0-9\n]*(?:ÇOK[ \t]+)?G[İI]ZL[İI][^" + _HARF + r"0-9\n]*$", True),
+     # Harfleri aralıklı yazılan ("G İ Z L İ"), "T.C." ile başlayan, sayfa numarası ya da tarihle biten damga: 22.12.2026
+     r"(?m)^[^" + _HARF + r"0-9\n]*" + _DAMGA_ONU + r"(?:Ç[ \t]{0,3}O[ \t]{0,3}K[ \t]+)?" + _aralikli("GİZLİ") + r"(?:[^" + _HARF
+     + r"0-9\n]*" + _DAMGA_SONU + r")?[^" + _HARF + r"0-9\n]*$", True),
+    ("gizlilik dereceli evrak", "belge", "Gizlilik Dereceli Belgeler Yön. m.4/1-c, m.8/1; RYUEHY m.26/4-5",
+     r"(?m)^[^" + _HARF + r"0-9\n]*" + _DAMGA_ONU + r"(?:" + _aralikli("HİZMETE") + r"|" + _aralikli("KİŞİYE") + r")[ \t]+"
+     + _aralikli("ÖZEL") + r"(?:[^" + _HARF + r"0-9\n]*" + _DAMGA_SONU + r")?[^" + _HARF + r"0-9\n]*$", True),
     # Hizmete Özel ve Kişiye Özel damga biçiminde aranır (22.11.2026, Faz 3): tamamı büyük harf ("HİZMETE ÖZEL", OCR'da
     # İ/I ve Ö/O karışabilir) ya da satırda tek başına ("- Hizmete Özel -"). Cümle içindeki "hizmete özel araç tahsisi",
     # "kişiye özel eğitim modülü" damga değildir; belgeyi durdurmaz, dikkat notu olur (UYARI_KURALLARI).
@@ -3304,7 +3393,7 @@ KIRMIZI_KURALLAR = [
     # Eski "ÖZEL" derecesi kaldırıldı; bu damgalı belge Hizmete Özel işlem görür (aynı Yön. geçici m.1).
     # Yalnız tek başına satır olarak, büyük harfle (Özel Kalem, özel hesap gibi metin içi kullanım elenir).
     ("gizlilik dereceli evrak", "belge", "Gizlilik Dereceli Belgeler Yön. geçici m.1 (eski ÖZEL)",
-     r"(?m)^[ \t]*ÖZEL[ \t]*$", True),
+     r"(?m)^[ \t]*Ö[ \t]{0,3}Z[ \t]{0,3}E[ \t]{0,3}L[ \t]*$", True),
     # KİŞİYE ÖZEL bir derece değil teslim usulüdür; belge üzerinde yalnız ilgilisinin tasarrufu vardır (ihtiyatla KIRMIZI)
     ("gizlilik dereceli evrak", "belge", "RYUEHY m.26/4-5", r"K[İI]Ş[İI]YE[ \t]+[ÖO]ZEL(?![a-zçğıöşü])", True),
     ("gizlilik dereceli evrak", "belge", "RYUEHY m.26/4-5",
@@ -3863,19 +3952,68 @@ def hukuk_notlari(metin: str) -> list:
             for k in sorted(olagan - simdi)]
 
 
+# Muaf metinde (mevzuat, ihale, aydınlatma) kategori sözcüğü kural olarak anılır; aynı cümlede bir kişinin adı da
+# geçiyorsa artık o kişiye ait bilgidir (22.12.2026: madde başlıklı metnin içindeki "… diyabet hastasıdır" cümlesi
+# belgeyi durdurmuyordu). Belge türü kuralları (kimlik belgesi, nüfus kaydı) alan adına bakar, cümlede aranmaz.
+_CUMLEDE_ARANMAZ = {"gizlilik dereceli evrak", "kimlik belgesi", "nüfus kaydı"}
+_CUMLE_SONU = re.compile(r"\n[ \t]*\r?\n|[!?](?=\s)|(?<![\s.][a-z])(?<![\s.][a-z]{2})(?<![\s.][a-z]{3})\.(?=\s|$)|;(?=\s*\n)")
+_SATIR_BOL = re.compile(r"(?<=[a-zçğıöşüA-ZÇĞİÖŞÜ])[-\u00ad\u2010]\r?\n[ \t]*(?=[a-zçğıöşüA-ZÇĞİÖŞÜ])")
+
+
+def _tam_cumle(kat: str, b: int, e: int) -> tuple:
+    """[b, e) eşleşmesinin cümlesi: satır sonu cümleyi yalnız kısa ya da noktalamayla biten satırda böler (PDF metninde
+    cümle satırlara yayılır). "Av.", "Dr.", "T.C." noktası cümle sonu değildir."""
+    bas = max([m.end() for m in _CUMLE_SONU.finditer(kat, max(0, b - 600), b)] or [max(0, b - 600)])
+    m = _CUMLE_SONU.search(kat, e, min(len(kat), e + 600))
+    son = m.start() if m else min(len(kat), e + 600)
+
+    def boler(n):                    # n: satır sonunun yeri
+        sol = kat[kat.rfind("\n", 0, n) + 1:n].rstrip()
+        return len(sol) < 45 or sol.endswith((":", ";", ",", "."))
+    n = kat.rfind("\n", bas, b)
+    while n >= 0:
+        if boler(n):
+            bas = n + 1
+            break
+        n = kat.rfind("\n", bas, n)
+    n = kat.find("\n", e, son)
+    while n >= 0:
+        if boler(n):
+            son = n
+            break
+        n = kat.find("\n", n + 1, son)
+    return bas, son
+
+
+def _cumlede_kisi(metin: str, kat: str, m, onbellek: dict) -> bool:
+    """Eşleşmenin cümlesinde tanınan bir ad soyad var mı? Kurum ve mevzuat adı sayılmaz (ad_araliklari ayırır)."""
+    a = _tam_cumle(kat, m.start(), m.end())
+    if a not in onbellek:
+        c = metin[a[0]:a[1]]
+        sik, nadir, _ = _ad_listeleri()
+        # ad, kategori sözcüğünün kendisi olmamalı; en az iki sözcük ve ilk sözcüklerinden biri ad listesinde
+        onbellek[a] = [(a[0] + x, a[0] + y) for x, y in ad_araliklari(c) if len(t := katla(c[x:y]).split()) >= 2
+                       and any(w in sik or w in nadir or w in YAYGIN_ADLAR for w in t[:-1])
+                       # "Sürekli İşçi Alım Yön.": yönetmelik kısaltması ("Alım" sözcüğü "Alim" adıyla karışır)
+                       and not re.fullmatch(r"(?:Alım|ALIM)\s+(?:Yön|YÖN)", c[x:y])]
+    return any(y <= m.start() or x >= m.end() for x, y in onbellek[a])
+
+
 def kirmizi_sebepleri(metin: str, duzey: str | None = None, hukuk: bool | None = None) -> list:
     """[(kategori, dayanak, bulunan ifade)] — ifade bir anahtar sözcüktür, kişisel veri değildir. Mevzuat ve ihale
     metninde yalnız gizlilik damgası KIRMIZI sayar; öteki kategoriler orada kural/koşul olarak anılır. hukuk: hukuk
     belgesi ayarı (None: ayar dosyasından)."""
+    asil, metin = metin, _SATIR_BOL.sub("", metin)         # satır sonunda tireyle bölünmüş sözcük: "SORUŞ-⏎TURMA" (22.12.2026)
     kat = katla(metin)
     hukuk = hukuk_ayari() if hukuk is None else hukuk
+    cumleler: dict = {}
     mevzuat = mevzuat_metni_mi(metin) or ihale_metni_mi(metin) or bilgilendirme_metni_mi(metin)
     isg = sum(1 for rx in _ISG_ISARETLERI if rx.search(kat)) >= 3
     out = []
     for kategori, d, dayanak, rx, buyuk in _KIRMIZI_RX:
         if duzey and d != duzey:
             continue
-        if mevzuat and kategori != "gizlilik dereceli evrak":
+        if mevzuat and kategori in _CUMLEDE_ARANMAZ and kategori != "gizlilik dereceli evrak":
             continue
         if kategori == "kimlik belgesi" and (len(kat) >= KART_UZUNLUK or _MALI_FORM.search(kat)
                                            or _SORGU_CIKTISI.search(kat)):
@@ -3886,10 +4024,14 @@ def kirmizi_sebepleri(metin: str, duzey: str | None = None, hukuk: bool | None =
             if kategori == "ceza/güvenlik tedbiri":
                 rx = _HUKUK_CEZA
         if buyuk:
-            m = rx.search(metin)
+            m = rx.search(asil if kategori == "gizlilik dereceli evrak" else metin)     # damga kendi satırında aranır
+            if m and mevzuat and kategori != "gizlilik dereceli evrak":
+                m = next((x for x in rx.finditer(metin) if _cumlede_kisi(metin, kat, x, cumleler)), None)
         else:       # insana ait olmayan bağlamdaki eşleşme (hayvan ırkı, yem reçetesi) atlanır, sonrakine bakılır
             m = next((x for x in rx.finditer(kat) if not _baglam_disi(kat, x)
-                      and not _matbu_hukum(kat, x, kategori, isg)), None)
+                      and not _matbu_hukum(kat, x, kategori, isg)
+                      and (not mevzuat or kategori == "gizlilik dereceli evrak"
+                           or _cumlede_kisi(metin, kat, x, cumleler))), None)
         if m:
             out.append((kategori, dayanak, katla(m.group(0))[:40]))
     if mevzuat and duzey in (None, "belge") and (m := _KISI_TESPITI.search(kat)):
@@ -3936,8 +4078,8 @@ SUTUN_KURALLARI = [   # katlanmış başlıkta aranır; sıra önemlidir (ilk e�
     ("sil", "aile ve doğum", r"dogum|\banne|\bbaba|es\s+adi|esinin|cocuk|medeni|nufus\s+(?:cuzdani|kayit|bilgi)"
                              r"|\bd\.\s*tarihi|\bdog\.\s*tar|\bd\.\s?t\.?\s*$|nufusa\s+kayitli"),      # "D. Tarihi", "Doğ. Tar." (12.11.2026)
     # tek başına "Adı" / "Soyadı" / "Personel" sütunu da ad sütunudur (09.11.2026 kırmızı takım: ayrı sütunda nadir ad sızdı)
-    ("kisi", "kişi adı", r"\badi?\s*soyadi?|\bisim|personel\s+adi|kisi\s+adi|ad\s*soyad"
-                         r"|^\s*(?:adi?|soyadi?|soyisim|ismi|personel|katilimci|calisan|basvuran|hak\s+sahibi|ogrenci"
+    ("kisi", "kişi adı", r"\badi?\s*(?:ve\s+)?soyadi?|\bisim|personel\s+adi|kisi\s+adi|ad\s*soyad"
+                         r"|^\s*(?:adi?|soyadi?|soyisim|ismi|kisi|kisiler|personel|katilimci|calisan|basvuran|hak\s+sahibi|ogrenci"
                          r"|surname|name|first\s+name|last\s+name)\s*(?:[:*]\s*)?$"
                          r"|(?:irtibat|yetkili|sorumlu|ilgili)\s+kisi|katilimci|yararlanici|hak\s+sahibi|(?:kizlik|onceki)\s+soyad|\byakini\b"
                          r"|(?:veli|ogrenci|hasta|musteri|uye|calisan|yetkili|sofor|surucu|isci|memur|kiraci|abone)[a-z]{0,5}\s+adi\b"),
@@ -3947,6 +4089,13 @@ _SUTUN_RX = [(e, a, re.compile(o)) for e, a, o in SUTUN_KURALLARI]
 # Yararlanıcı Sayısı", "Yetkili Kişi Sayısı", "Yararlanıcı Kurum" (12.11.2026, belge ölçümü: sayılar [KİŞİ] oldu)
 _NICELIK_BASLIK = re.compile(r"\b(?:sayisi|sayilari|adedi|adet|orani|yuzdesi|miktari|toplami|kurum[a-z]{0,2}"
                              r"|kurulus[a-z]{0,2})\s*(?:\(.{0,15}\))?\s*$")
+
+
+# İnsana ait olmayan başlık öbekleri: "Tel Örgü (m)", "Çocuk Parkı", "Engelli Rampası", "İlaçlama Alanı (ha)", "Sağlık
+# Ocağı Sayısı". Öbek çıkarılır, başlığın kalanı yine kurala sorulur ("Çocuk Parkı / Telefon"; 22.12.2026)
+_BASLIK_MUAF = re.compile(r"\btel\s+(?:orgu|cit|kafes)[a-z]*|\bcocuk\s+(?:oyun\s+)?(?:park|bahce|alan|oyun|kutuphane)[a-z]*"
+                          r"|\bengelli\s+(?:rampa|asansor|tuvalet|wc|lavabo|otopark|erisim|platform|yolu)[a-z]*"
+                          r"|\b(?:zirai\s+)?ilaclama[a-z]*|\bsaglik\s+(?:ocagi|ocaklari|evi|evleri|tesis|yatirim)[a-z]*")
 
 
 def excel_sutun_karari(baslik) -> tuple | None:
@@ -3959,8 +4108,10 @@ def excel_sutun_karari(baslik) -> tuple | None:
 @lru_cache(maxsize=8192)
 def _sutun_karari(baslik: str) -> tuple | None:
     k = re.sub(r"[_\s]+", " ", katla(baslik)).strip()        # "adi_soyadi", çok satırlı başlık (09.11.2026)
+    k = _BASLIK_MUAF.sub(" ", k).strip()
+    ayracsiz = re.sub(r"[-/,.\u2010-\u2015\s]+", " ", k).strip()       # "Ad-Soyad", "Adı/Soyadı" (22.12.2026): yalnız ad kuralında
     for eylem, aciklama, rx in _SUTUN_RX:
-        if rx.search(k):
+        if rx.search(k) or eylem == "kisi" and rx.search(ayracsiz):
             if eylem == "kisi" and _NICELIK_BASLIK.search(k):
                 break
             return eylem, aciklama
@@ -3991,12 +4142,66 @@ def satir_sutun_kararlari(satir) -> dict:
 _HANE = re.compile(r"(?:TR)?\d{1,4}", re.I)
 
 
+def _numara_mi(birlesik: str) -> bool:
+    """Hücreleri birleştirilmiş dizi doğrulanan bir T.C. kimlik no, cep telefonu, IBAN ya da kart numarası mı?"""
+    rakam = re.sub(r"\D", "", birlesik)
+    return bool((len(rakam) == 11 and tc_gecerli(rakam)) or re.fullmatch(r"(?:90|0)5\d{9}", rakam)
+                or (birlesik.startswith("TR") and len(rakam) == 24)
+                or (len(rakam) in (15, 16, 19) and kart_gecerli(rakam)))
+
+
+def _bolunmus_dizide(satirlar, dikey: bool) -> dict:
+    """{satır: sütunlar}. Bir satırdaki rakam dizileri; aradaki en çok iki boş hücre (birleştirilmiş kutu) atlanır.
+    Aynı yerde başlayan, aynı uzunlukta beş ve daha çok dizi varsa ve yarısından azı numara çıkıyorsa veri tablosudur."""
+    diziler: dict = {}                                   # (başlangıç, hane sayısı) → [(satır, sütunlar, numara mı)]
+    for si, h in enumerate(satirlar):
+        n, i = len(h), 0
+        while i < n:
+            if not _HANE.fullmatch(h[i]):
+                i += 1
+                continue
+            bitisik, yer, j, bosluklu = [i], [i], i + 1, False
+            while j < n:
+                k = j
+                while k < n and k - j < 2 and not h[k]:
+                    k += 1
+                if k >= n or not _HANE.fullmatch(h[k]):
+                    break
+                if k > j:
+                    bosluklu = True
+                yer.append(k)
+                if not bosluklu:
+                    bitisik.append(k)
+                j = k + 1
+            tek = all(len(h[x]) == 1 for x in yer)
+            # dikey dizi ve boş hücre atlayan T.C. yalnız kutulu yazımda (her hücrede tek hane) aranır: sayı sütunu
+            # rastgele tutabilir
+            for aday in ([yer] if yer == bitisik else [bitisik, yer]):
+                if len(aday) < 3:
+                    continue
+                birlesik = "".join(h[x] for x in aday).upper()
+                hane = sum(c.isdigit() for c in birlesik)
+                izin = tek or birlesik.startswith("TR") or not dikey and (aday is bitisik or yer == bitisik or hane != 11
+                                                                         or birlesik.startswith("05"))
+                diziler.setdefault((aday[0], hane), []).append((si, aday, izin and _numara_mi(birlesik)))
+            i = max(j, i + 1)
+    out: dict = {}
+    for liste in diziler.values():
+        tutan = [x for x in liste if x[2]]
+        if len(liste) >= 5 and len(tutan) * 2 < len(liste):
+            continue
+        for si, yer, _ in tutan:
+            out.setdefault(si, set()).update(yer)
+    return out
+
+
 def bolunmus_numaralar(satirlar) -> dict:
     """Kutulu form: her hanesi (ya da dörtlü grubu) ayrı hücrede duran numara. {satır no: sütun numaraları}.
     Ardışık kısa rakam hücreleri birleştirilince doğrulanan bir T.C. kimlik no, başında 0 ya da 90 olan cep telefonu,
     IBAN ya da ödeme kartı numarası çıkıyorsa o hücreler silinir. Hücre tek başına maskelenince örüntü tutmuyor, numara
-    olduğu gibi çıkıyordu (12.11.2026 bağımsız denetim). Aynı sütunlarda beş ve daha çok satır rakam dizisi taşıyorsa
-    bu bir veri tablosudur (anket puanı, ölçüm); rastgele tutan dizi numara sayılmaz."""
+    olduğu gibi çıkıyordu (12.11.2026 bağımsız denetim). Boş hücreyle aralanmış ve alt alta yazılmış numara da aranır;
+    veri tablosu (anket puanı, ölçüm) satır sayısından değil, aynı yerdeki dizilerin çoğunun numara çıkmamasından
+    anlaşılır (22.12.2026: beş kutulu satırı olan formda numaralar açık kalıyordu)."""
     def yazi(v):
         if v is None or isinstance(v, bool):
             return ""
@@ -4004,25 +4209,14 @@ def bolunmus_numaralar(satirlar) -> dict:
             v = int(v)
         return str(v).strip()
 
-    aday, dizi_sayisi = {}, 0
-    for si, satir in enumerate(satirlar):
-        h = [yazi(v) for v in satir]
-        i, n, satirda_dizi = 0, len(h), False
-        while i < n:
-            j = i
-            while j < n and _HANE.fullmatch(h[j]):
-                j += 1
-            if j - i >= 3:
-                satirda_dizi = True
-                birlesik = "".join(h[i:j]).upper()
-                rakam = re.sub(r"\D", "", birlesik)
-                if (len(rakam) == 11 and tc_gecerli(rakam)) or re.fullmatch(r"(?:90|0)5\d{9}", rakam) \
-                        or (birlesik.startswith("TR") and len(rakam) == 24) \
-                        or (len(rakam) in (15, 16, 19) and kart_gecerli(rakam)):
-                    aday.setdefault(si, set()).update(range(i, j))
-            i = max(j, i + 1)
-        dizi_sayisi += satirda_dizi
-    return aday if dizi_sayisi < 5 else {}
+    tablo = [[yazi(v) for v in satir] for satir in satirlar]
+    out = _bolunmus_dizide(tablo, False)
+    en = max((len(x) for x in tablo), default=0)
+    sutunlar = [[x[c] if c < len(x) else "" for x in tablo] for c in range(en)]
+    for ci, satirda in _bolunmus_dizide(sutunlar, True).items():
+        for si in satirda:
+            out.setdefault(si, set()).add(ci)
+    return out
 
 
 # ------------------------------------------------------------------ tablo düzeni: form mu, başlıklı liste mi, ad sütunu mu

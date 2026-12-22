@@ -6,8 +6,7 @@ Kişisel Veri Maskeleme programını denemek için ÖRNEK belgeler üretir (tama
 
 Program asıl dosyaya dokunmaz, örnekler yerinde kalır; silinirse klasördeki
 _YENIDEN_OLUSTUR.bat ile yeniden üretilir. TC ve IBAN algoritmaya uygun ama
-hiçbir kişiye ait olmayan sayılardır; adlar uydurmadır (Başkan Yardımcısının adı kurum
-personeli örneği olarak kullanılır).
+hiçbir kişiye ait olmayan sayılardır; adlar uydurmadır.
 """
 import io
 import sys

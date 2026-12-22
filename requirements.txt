@@ -1,6 +1,7 @@
-# Kişisel Veri Maskeleme çalışma bağımlılıkları (sınanan sürümler, 09.11.2026)
+# Kişisel Veri Maskeleme çalışma bağımlılıkları (22.12.2026). Python 3.11 ya da üstü gerekir.
+# Eklentinin ilk kurulumu bu listeyi değil, sürümü ve özeti sabit eklenti/paketler.txt dosyasını kurar.
 pypdfium2>=4.30,<6
-Pillow>=10
+Pillow>=13.0.0
 numpy>=1.26
 opencv-python-headless>=4.9
 openpyxl>=3.1

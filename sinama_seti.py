@@ -254,7 +254,7 @@ def belgeleri_uret(klasor: Path) -> list:
     _pdf(klasor / b.ad, [
         "E-ARŞİV FATURA",
         "Satıcı: " + b.k("Yeşilvadi Gıda San. ve Tic. Ltd. Şti."),
-        "Vergi Dairesi: " + b.k("Ulus") + "   VKN: " + b.k("9" + "870" + "123" + "456"),
+        "Vergi Dairesi: " + b.k("Ulus") + "   VKN: " + "9" + "870" + "123" + "456",      # etiketli vergi no maskelenir, ölçülmez
         "Fatura No: " + b.k("YGA2026000004127") + "   Tarih: " + b.k("05.11.2026"),
         "SAYIN",
         b.g("KİŞİ", "Derya Özkök"),

@@ -1,6 +1,6 @@
 # Kişisel Veri Maskeleme: belge okuma kuralı
 
-Bu uzantı kuruluyken belgeler (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, e-posta, fotoğraf, taranmış belge, zip ve e-Yazışma paketi)
+Bu uzantı kuruluyken belgeler (PDF, Word, Excel, PowerPoint, UDF, CSV, metin, fotoğraf, taranmış belge, zip ve e-Yazışma paketi)
 asıl hâliyle okunmaz. Önce bu bilgisayarda maskelenir, yalnız maskeli metin okunur.
 
 1. Belgenin içeriği gerekiyorsa `maskeli_oku` aracını belgenin yoluyla çağır. `read_file`, `read_many_files` ya da

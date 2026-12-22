@@ -546,7 +546,7 @@ def test_python_yokken_belge_acilmaz(girdi, ret, tmp_path):
 
 def test_python_yokken_oturum_iletisi(tmp_path):
     cikti, kod = _baslat("kur", {"hook_event_name": "SessionStart"}, tmp_path)
-    assert kod == 0 and "Python 3.10" in cikti["systemMessage"]
+    assert kod == 0 and "Python 3.11" in cikti["systemMessage"]
 
 
 def test_python_varken_kanca_calisir(tmp_path):

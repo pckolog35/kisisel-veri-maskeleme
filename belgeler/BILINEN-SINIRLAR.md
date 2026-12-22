@@ -59,7 +59,13 @@ mahalledir; bunlar adres olarak silinir.
 Fotoğraf, çizim, el yazısı ve çok düşük çözünürlüklü (150 dpi ve altı) tarama okunamayabilir. Güvenilir okunamayan sayfa
 temiz sayılmaz ve temiz kopyaya alınmaz. Bir bölümü okunan sayfada eksik satırlar ikinci okumayla tamamlanmaya çalışılır;
 yine okunamayan yazı kalırsa program sayfa numarasıyla uyarır. Uyarı çıkmaması her satırın okunduğunu garanti etmez.
+Metinli sayfadaki küçük görüntünün (kapak fotoğrafı, şekil, damga) yazısı okunamazsa belge durmaz, yalnız uyarı çıkar;
+o görüntüde gizlilik damgası ya da kişisel bilgi bulunup bulunmadığına elle bakın.
 Yazılı sayfayı 300 dpi ile yeniden taratmak denenebilir.
+
+Üzerinde metin bulunan sayfadaki görüntü (e-imza notu eklenmiş tarama, logo, fotoğraf) da okunur. Metin katmanında zaten
+bulunan satırlar yeniden yazılmaz; görüntüdeki yazı bozuk okunmuşsa aynı satır iki kez görülebilir. Sayfanın küçük bir
+bölümünü kaplayan görsel (kaşe, logo) okunmaz.
 
 ## Ad ve adres kör ölçümü (24.11.2026)
 
@@ -180,3 +186,23 @@ yapıştırmak yerine Excel ya da CSV dosyası olarak tarayın; dosyada sütunla
   hiçbir zaman çıktıya almaz.
 - Belgeye gömülü dosyayı (Word içindeki Excel tablosu, başka belge) açmaz; açmadığını bildirir ve belge "kısmi" çıkar.
   Gömülü dosyayı ayrıca tarayın.
+- Sunumun ana slaydındaki (şablon) yazıyı okumaz ve temiz kopyaya almaz. Yazısı çizgiye çevrilmiş SVG çizimi okumaz,
+  bildirir.
+- Hesaplanmış değeri dosyada kayıtlı olmayan Excel formülünün sonucunu bilemez; bildirir ve belge "kısmi" çıkar. Kitabı
+  Excel'de açıp kaydettikten sonra yeniden tarayın.
+- Etiketsiz ve bitişik yazılmış yabancı telefonu ("+4915112345678") ve çevresinde araçla ilgili sözcük bulunmayan
+  noktalı ya da tireli plakayı ("34.ABC.123") tanımaz; bu yazımlar tarih ve kodlarla karışır.
+
+## Yapay zekâ aracı eklentisi
+
+- Klasör araması durdurulmaz: Grep aracının klasör hedefi, `grep -r`, `rg` ve `findstr /s` CSV, e-posta, RTF gibi metin
+  biçimli belgelerden satır getirebilir.
+- Belge adını açıkça yazmayan komut çözümlenmez: `find … -exec cat`, `ls * | xargs cat`, `for f in *`, değişken ya da
+  betik içindeki yol, tırnakla bölünmüş uzantı, klasörün tamamını kopyalama. Dosya adı verilmeyen `git diff` CSV
+  içeriğini basabilir. Kesin ayrım için asıl belgeleri ayrı klasörde tutun ve o klasörü okumaya kapatın.
+- Yalnız belge üreten komut (`python uret.py --cikti rapor.xlsx`) gereksiz yere durabilir.
+- Kancanın süresi dolunca aracın durması Claude Code 2.1.295 ya da üstünü ister. Kanca bozulursa eklenti düzeltilene ya
+  da kapatılana kadar Read, Grep ve kabuk çalışmaz.
+- ODT, ODS, RTF, EML, MSG, DOC, XLS, PPT, DOCM, XLSB, BMP, WEBP, GIF ve HEIC durdurulur ama `maskeli_oku` ile de okunamaz.
+- Python 3.11 ya da üstünü ister. Hazır paketi bulunmayan platformda ilk kurulum başarısız olur, belge yine açılmaz.
+- Paketler kullanıcının kendi Python'unda zaten kuruluysa sürümleri denetlenmez.

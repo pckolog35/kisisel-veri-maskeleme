@@ -5,13 +5,14 @@ alwaysApply: true
 
 # Kişisel Veri Maskeleme: belge okuma kuralı
 
-Belgeler (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, e-posta, fotoğraf, taranmış belge, zip ve e-Yazışma paketi) asıl hâliyle
+Belgeler (PDF, Word, Excel, PowerPoint, UDF, CSV, fotoğraf, taranmış belge, zip ve e-Yazışma paketi) asıl hâliyle
 okunmaz. Önce bu bilgisayarda maskelenir, yalnız maskeli metin okunur.
 
 1. Belgenin içeriği gerekiyorsa `maskeli_oku` aracını belgenin tam yoluyla çağır. Dosya okuma aracıyla ya da
    terminal komutuyla asıl belgeyi açma, içeriğini ekrana dökme.
 2. Araç yoksa ya da metin vermezse (özel nitelikli veri, okunamayan belge, kurulum sürüyor) sebebi kullanıcıya
-   bildir ve dur; belgeyi başka yoldan okuma, başka yoldan metin çıkarma.
+   bildir ve dur; belgeyi başka yoldan okuma, başka yoldan metin çıkarma. Aracın okuyamadığı tür (ODT, ODS, RTF, e-posta, eski Office dosyası gibi) gelirse kullanıcıya dosyayı PDF ya da
+   DOCX olarak kaydetmesini söyle; asıl dosyayı kendin açma.
 3. `[KİŞİ#1]`, `[IBAN#1]` gibi etiketleri tahmin edip doldurma.
 4. Maskeli metinde açık kalmış ad ya da numara görürsen yanıtında yineleme; kullanıcıya hangi satırda olduğunu söyle.
 5. Bir `.json` ya da `.txt` dosyası belgenin base64 kodunu taşıyorsa kodu kendin çözme; dosyayı `maskeli_oku` aracına ver, araç içindeki belgeleri çözüp maskeler.

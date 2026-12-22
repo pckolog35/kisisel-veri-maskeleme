@@ -129,7 +129,7 @@ Her atıf maddenin kendi metninden okunarak yazılmıştır; `kurallar.py` için
 
 Bu bölüm kaynak kodla çalışacaklar içindir. Hazır Windows paketi Python ve OCR dâhil her şeyi içerir, kurulum istemez.
 
-Gerekenler: Python 3.10 veya üstü, Tesseract OCR 5 ve Türkçe dil dosyası.
+Gerekenler: Python 3.11 veya üstü, Tesseract OCR 5 ve Türkçe dil dosyası.
 
 ```bash
 pip install -r requirements.txt
@@ -213,13 +213,13 @@ Göreli yollar ayar klasörüne göre çözülür. Personel listesi yalnız bell
 ```bash
 python -m pytest sinamalar -q   # uydurma verilerle uçtan uca sınama (sinamalar/ klasörü)
 python olcum.py                 # örüntü ölçümü: kaçırılan ve gereksiz silinen ifade sayısı
-python sinama_seti.py           # açık sınama seti: 26 uydurma belge üretir, programı koşturur, sızıntıyı sayar
+python sinama_seti.py           # açık sınama seti: uydurma belgeler üretir, programı koşturur, sızıntıyı sayar
 ```
 
 ### Açık sınama seti
 
 `sinama_seti.py` herkesin kendi bilgisayarında tekrarlayabileceği ölçümdür; kimsenin gerçek belgesine gerek yoktur.
-Özel sektör ve kamuda sık görülen 26 belge türünü uydurma verilerle üretir (bordro, özlük kartı, özgeçmiş, iş
+Özel sektör ve kamuda sık görülen belge türlerini uydurma verilerle üretir (bordro, özlük kartı, özgeçmiş, iş
 sözleşmesi, müşteri listesi, fatura, e-posta, izin dilekçesi, toplantı tutanağı, kira sözleşmesi, banka dekontu,
 işe giriş muayene formu, adli sicil kaydı, satış sunumu, kargo etiketi fotoğrafı, kasko poliçesi, aydınlatma metni,
 vatandaş dilekçesi) ve zor vakaları ekler: Excel'in gizli sayfası, hücre notu ve sayfa adı; Word yorumu ve üst
@@ -235,7 +235,9 @@ tırnaklı CSV. Ölçüm, çıktı dosyasının bütün yazı parçalarını (g�
 | Kalması gereken bilgi (tarih, tutar, firma, ürün, yer) | 87; gereksiz silinen 0 |
 | Süre | yaklaşık 22 sn (OCR dâhil) |
 
-Sonuç her sürümde yeniden alınır; sızan ya da gereksiz silinen değer varsa betik 1 koduyla çıkar.
+Tablo 0.16.0 sürümünün ölçümüdür ve sonraki sürümler için yenilenmemiştir; o günkü set 26 belgeydi, set sonradan büyüdü.
+Kullandığınız sürümün sonucunu `python sinama_seti.py` ile kendiniz alabilirsiniz; sızan ya da gereksiz silinen değer
+varsa betik 1 koduyla çıkar.
 
 ### İnternetten toplanan kamuya açık belgeler
 

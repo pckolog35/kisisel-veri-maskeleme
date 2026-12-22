@@ -159,6 +159,18 @@ def ocr(img, dpi=None, dil=None, psm=3) -> OcrMetni:
 GORSEL_UZANTI = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"}
 
 
+HARF_SINIRI = 400_000     # görünmez harf ölçüsünün sayfa başına sınırı
+CIZGI_YAZI = 2000
+BICIMLER = ["JPEG", "PNG", "TIFF"]         # çok kareli telefon fotoğrafını (MPO) JPEG çözücüsü açar
+GOMULU_BICIMLER = ["GIF", "BMP", "DIB", "WEBP", "WMF"]      # Pillow EMF'yi de "WMF" eklentisiyle açar
+
+
+def gorsel_ac(kaynak, gomulu=False):
+    """Pillow ile görsel açar, yalnız desteklenen biçimlerle: uzantısı .png olan dosyanın içeriği Pillow'un tanıdığı
+    onlarca biçimden (PSD, FITS, EPS …) herhangi biri olabilir ve o biçimin çözücüsü çalışır (22.12.2026)."""
+    return Image.open(kaynak, formats=[*BICIMLER, *GOMULU_BICIMLER] if gomulu else BICIMLER)
+
+
 class Sayfa:
     """Tek sayfa. PDF sayfasında boyut punto (1/72 inç); görüntü sayfasında piksel."""
 
@@ -210,18 +222,23 @@ class Sayfa:
         (yarım punto payla) tek renkse harf görünmüyordur. Görünür "626018" + görünmez "Q" + "15964" ekranda 11
         haneli numaradır, metin katmanında örüntüden kaçar; kara kutuyla "karartılmış" yazı da katmanda durur
         (22.11.2026 bağımsız denetim). Taranmış sayfanın görünmez OCR katmanı resmin üstündedir, kutusu tek renk
-        değildir ve korunur."""
+        değildir ve korunur. Kutuya komşu harfin mürekkebi taşıyorsa komşunun yeri çıkarılıp kalana, kalan azsa harfin
+        kendi rengine bakılır (22.12.2026: iki siyah hane arasındaki beyaz "Q" görünür sayılıyor, numarayı bölüyordu).
+        Ölçülemeyen sayfa gorunmez_olculdu = False ile bildirilir."""
         if self._p is None:
             return set()
         if getattr(self, "_gorunmez", None) is not None:
             return self._gorunmez
         import ctypes
         import numpy as np
-        gizli = set()
+        gizli, adaylar = set(), []
+        self.gorunmez_olculdu = True
         tp = self._p.get_textpage()
         try:
             n = pdfium_c.FPDFText_CountChars(tp.raw)
-            if 0 < n <= 400_000:
+            if n > HARF_SINIRI:
+                self.gorunmez_olculdu = False
+            if 0 < n <= HARF_SINIRI:
                 olcek = 2.0
                 bm = self._p.render(scale=olcek, draw_annots=True)
                 a = np.asarray(bm.to_pil().convert("RGB"), dtype=np.int16)
@@ -262,12 +279,109 @@ class Sayfa:
                     bolge = a[y0:y1, x0:x1].reshape(-1, 3)
                     if int((bolge.max(axis=0) - bolge.min(axis=0)).max()) < 12:
                         gizli.add(i)
+                    adaylar.append((i, x0, y0, x1, y1))
+                rk = [ctypes.c_uint() for _ in range(4)]
+                for s, (i, x0, y0, x1, y1) in enumerate(adaylar):
+                    if i in gizli:
+                        continue
+                    komsu = [k for k in adaylar[max(0, s - 2):s] + adaylar[s + 1:s + 3]
+                             if k[1] < x1 and k[3] > x0 and k[2] < y1 and k[4] > y0]
+                    if not komsu or not pdfium_c.FPDFText_GetFillColor(tp.raw, i, *rk):
+                        continue
+                    bolge = a[y0:y1, x0:x1]
+                    kalan = np.ones(bolge.shape[:2], dtype=bool)
+                    for _, kx0, ky0, kx1, ky1 in komsu:
+                        kalan[max(0, ky0 - y0):max(0, ky1 - y0), max(0, kx0 - x0):max(0, kx1 - x0)] = False
+                    k = bolge[kalan]
+                    if len(k) and int((k.max(axis=0) - k.min(axis=0)).max()) >= 12:
+                        continue                     # komşuya ait olmayan mürekkep var: harf görünüyor
+                    if rk[3].value < 8 or len(k) >= 0.5 * kalan.size:
+                        gizli.add(i)
+                        continue
+                    renk, say = np.unique(bolge.reshape(-1, 3), axis=0, return_counts=True)
+                    zemin = renk[say.argmax()]
+                    if max(abs(int(z) - r.value) for z, r in zip(zemin, rk)) < 12:
+                        gizli.add(i)                 # harf zeminle aynı renkte; kutudaki mürekkep komşunundur
         except Exception:
             gizli = set()
+            self.gorunmez_olculdu = False
         finally:
             tp.close()
         self._gorunmez = gizli
         return gizli
+
+    def katmansiz_goruntu(self, olcek: float):
+        """Sayfanın görüntüsü, metin katmanındaki harflerin yeri zemin rengine boyanmış: geriye katmanda OLMAYAN yazı
+        (taranmış resim, çizgiye çevrilmiş yazı) kalır. Dönüş: (görüntü, katmanın kapladığı yer maskesi). 22.12.2026:
+        altında e-imza satırı olan taranmış sayfanın resmi okunmadan "tamam" çıkıyordu."""
+        import ctypes
+        import numpy as np
+        gizli = self.gorunmez_harfler()
+        a = np.array(self.goruntu(olcek))
+        yuk, gen = a.shape[:2]
+        maske = np.zeros((yuk, gen), dtype=bool)
+        tp = self._p.get_textpage()
+        sol, sag, alt, ust = (ctypes.c_double() for _ in range(4))
+        dx, dy = ctypes.c_int(), ctypes.c_int()
+        try:
+            for i in range(min(pdfium_c.FPDFText_CountChars(tp.raw), HARF_SINIRI)):
+                if i in gizli or chr(pdfium_c.FPDFText_GetUnicode(tp.raw, i)).isspace() \
+                        or not pdfium_c.FPDFText_GetCharBox(tp.raw, i, sol, sag, alt, ust):
+                    continue
+                kose = []
+                for x in (sol.value, sag.value):
+                    for y in (alt.value, ust.value):
+                        pdfium_c.FPDF_PageToDevice(self._p.raw, 0, 0, gen, yuk, 0, x, y, dx, dy)
+                        kose.append((dx.value, dy.value))
+                pay = 2 + int(0.12 * (max(k[1] for k in kose) - min(k[1] for k in kose)))
+                x0, x1 = max(0, min(k[0] for k in kose) - pay), min(gen, max(k[0] for k in kose) + pay)
+                y0, y1 = max(0, min(k[1] for k in kose) - pay), min(yuk, max(k[1] for k in kose) + pay)
+                if x1 > x0 and y1 > y0:
+                    maske[y0:y1, x0:x1] = True
+                    a[y0:y1, x0:x1] = np.median(np.concatenate([a[y0, x0:x1], a[y1 - 1, x0:x1]]), axis=0)
+        finally:
+            tp.close()
+        return Image.fromarray(a), maske
+
+    def gorsel_payi(self) -> float:
+        """Sayfanın görsellerle kaplı payı (kutuların birleşimi): yüz ince şeride bölünmüş tarama da tam sayfadır."""
+        import numpy as np
+        if self._p is None:
+            return 1.0
+        izgara = np.zeros((200, 200), dtype=bool)
+        x_0, y_0, x_1, y_1 = self._p.get_bbox()
+        w, h = (x_1 - x_0) or 1, (y_1 - y_0) or 1
+        for x0, y0, x1, y1 in self.gorsel_kutulari():
+            x0, x1 = sorted(((x0 - x_0) / w * 200, (x1 - x_0) / w * 200))
+            y0, y1 = sorted(((y0 - y_0) / h * 200, (y1 - y_0) / h * 200))
+            izgara[max(0, int(y0)):max(0, int(y1) + 1), max(0, int(x0)):max(0, int(x1) + 1)] = True
+        return float(izgara.mean())
+
+    def gorsel_siniri(self, olcek: float):
+        """Görselleri kapsayan dikdörtgen, goruntu(olcek) pikselinde (x0, y0, x1, y1); görsel yoksa None."""
+        import ctypes
+        if self._p is None or not (kutular := self.gorsel_kutulari()):
+            return None
+        gen, yuk = (max(1, round(v * olcek)) for v in self.boyut)
+        dx, dy, n = ctypes.c_int(), ctypes.c_int(), []
+        for x0, y0, x1, y1 in kutular:
+            for x, y in ((x0, y0), (x0, y1), (x1, y0), (x1, y1)):
+                pdfium_c.FPDF_PageToDevice(self._p.raw, 0, 0, gen, yuk, 0, x, y, dx, dy)
+                n.append((min(max(dx.value, 0), gen), min(max(dy.value, 0), yuk)))
+        return min(a for a, _ in n), min(b for _, b in n), max(a for a, _ in n), max(b for _, b in n)
+
+    def cizgi_yazi_olasi(self) -> bool:
+        """Sayfada yazı olabilecek kadar çok çizgi parçası var mı? Harfleri çizgiye (eğriye) çevrilmiş yazının metin
+        katmanı ve görseli yoktur; yaklaşık 80 harf 2.000 çizgi parçasıdır."""
+        if self._p is None:
+            return False
+        parca = 0
+        for n, o in enumerate(self._p.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_PATH], max_depth=15)):
+            k = pdfium_c.FPDFPath_CountSegments(o.raw)
+            parca += k if k >= 10 else 0          # tablo çizgisi ve kutusu (en çok 5 parça) harf değildir
+            if parca >= CIZGI_YAZI or n > 20_000:
+                return True
+        return False
 
     def satir_parcalari(self):
         """Metin katmanının satırları, her satır yatay boşlukla ayrılmış parçalarıyla: [[(x0, x1, metin), …], …].
@@ -468,7 +582,7 @@ class Belge:
             veri, uz = Path(kaynak).read_bytes(), Path(kaynak).suffix.lower().lstrip(".")
         if uz == "pdf" or veri[:5] == b"%PDF-":
             return cls(pdf=pdfium.PdfDocument(veri))
-        img = Image.open(io.BytesIO(veri))
+        img = gorsel_ac(io.BytesIO(veri))
         n = getattr(img, "n_frames", 1)
         if n > KARE_SINIRI:
             raise BuyukGorsel(f"görsel {n} kareden (sayfadan) oluşuyor, sınır {KARE_SINIRI}; dosyayı parçalara bölün")

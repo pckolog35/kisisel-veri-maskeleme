@@ -3,7 +3,7 @@ Kişisel Veri Maskeleme yerel MCP sunucusu: belgeyi bu bilgisayarda maskeler, ya
 - Kaynak: masaüstü programının kendi motoru (tarama.isle, tarama.onizleme_metni); ayrı kural yoktur, sonuç pencereyle aynıdır
 - Çıktı: MCP stdio (JSON-RPC 2.0, satır başına bir ileti). Araç: maskeli_oku(yol). Ağ bağlantısı açmaz, ek kütüphane istemez
 - Kullanım: python -I eklenti/sunucu.py   (Claude Code eklentisi .mcp.json ile kendisi başlatır)
-Son güncelleme: 2026-12-14 (base64 ile taşınan belgeler de açılır)
+Son güncelleme: 2026-12-22 (bozuk istek sunucuyu düşürmez; tanım yalnız okunabilen türleri sayar)
 """
 import contextlib
 import json
@@ -21,7 +21,7 @@ PROTOKOL = "2025-06-18"
 ARAC = {
     "name": "maskeli_oku",
     "description": (
-        "Bilgisayardaki bir belgeyi (PDF, Word, Excel, PowerPoint, UDF, ODT, RTF, CSV, metin, fotoğraf; zip ve e-Yazışma "
+        "Bilgisayardaki bir belgeyi (PDF, Word, Excel, PowerPoint, UDF, CSV, metin, fotoğraf; zip ve e-Yazışma "
         "paketi içindeki ve bir dosyada base64 ile taşınan belgeler dâhil) kişisel verileri maskelenmiş olarak okur. Maskeleme bu bilgisayarda yapılır; asıl belge okunmaz ve dışarı gönderilmez. Özel "
         "nitelikli veri (sağlık, adli sicil vb.) taşıyan belge için metin verilmez, yalnız sebep bildirilir. Belge "
         "içeriği gerektiğinde Read yerine bu araç kullanılır."),
@@ -67,19 +67,22 @@ def maskeli_oku(yol: str) -> tuple:
     kaynak = Path(yol).expanduser()
     if not kaynak.is_file():
         return f"Dosya bulunamadı: {kaynak.name}", True
+    T.gecici_artiklari_temizle()            # zorla kapatılmış önceki oturumdan kalanlar (bir saatten eski)
     gecici = Path(tempfile.mkdtemp(prefix="kvm-mcp-"))
     try:
         uz = kaynak.suffix.lower()
-        belgeler = ((T.dosyalari_ac([str(kaynak)]) if uz in T.ARSIVLER
-                     else [] if uz in set(T.TURLER) - {".txt", ".csv"} else T.b64_ac(kaynak))
-                    or [str(kaynak)])
+        belgeler = (T.dosyalari_ac([str(kaynak)]) if uz in T.ARSIVLER
+                    else [] if uz in set(T.TURLER) - {".txt", ".csv"} else T.b64_ac(kaynak))
+        notlar = [f"İşlenmeyen: {n}" for n in getattr(belgeler, "notlar", [])]      # açılmayan ek sessiz kalmaz
+        belgeler = belgeler or [str(kaynak)]
         if len(belgeler) == 1 and Path(belgeler[0]) == kaynak:
             ust, parcalar = _tek_belge(T, kaynak, kaynak.name, gecici)
+            ust += notlar
             if not parcalar:
                 return "\n".join(ust), True
             return "\n".join(ust) + "\n\n" + "\n\n".join(parcalar) + "\n\n" + UYARI, False
         bolumler, metinli = [f"Kişisel Veri Maskeleme {T.SURUM} · {kaynak.name} · {len(belgeler)} dosya açıldı, "
-                             "her biri ayrı maskelendi"], 0
+                             "her biri ayrı maskelendi", *notlar], 0
         for sira, b in enumerate(belgeler, 1):
             ic = Path(b).name.split("__", 1)[-1]
             ust, parcalar = _tek_belge(T, Path(b), f"{sira}/{len(belgeler)} {Path(ic).suffix or 'uzantısız'}",
@@ -91,13 +94,20 @@ def maskeli_oku(yol: str) -> tuple:
         shutil.rmtree(gecici, ignore_errors=True)
 
 
+def _hata(kimlik, kod: int, ileti: str) -> dict:
+    return {"jsonrpc": "2.0", "id": kimlik, "error": {"code": kod, "message": ileti}}
+
+
 def yanit(istek: dict):
     """Tek JSON-RPC isteğine yanıt (bildirimde None)."""
     yontem, kimlik = istek.get("method"), istek.get("id")
     if kimlik is None:
         return None
+    p = istek.get("params", {})
+    if not isinstance(p, dict):
+        return _hata(kimlik, -32602, "params bir nesne olmalı")
     if yontem == "initialize":
-        surum = istek.get("params", {}).get("protocolVersion") or PROTOKOL
+        surum = p.get("protocolVersion") or PROTOKOL
         sonuc = {"protocolVersion": surum, "capabilities": {"tools": {}},
                  "serverInfo": {"name": "kisisel-veri-maskeleme", "version": _surum()}}
     elif yontem == "ping":
@@ -105,10 +115,12 @@ def yanit(istek: dict):
     elif yontem == "tools/list":
         sonuc = {"tools": [ARAC]}
     elif yontem == "tools/call":
-        p = istek.get("params", {})
-        yol = (p.get("arguments") or {}).get("yol")
         if p.get("name") != ARAC["name"]:
-            return {"jsonrpc": "2.0", "id": kimlik, "error": {"code": -32602, "message": "bilinmeyen araç"}}
+            return _hata(kimlik, -32602, "bilinmeyen araç")
+        girdi = p.get("arguments") or {}
+        if not isinstance(girdi, dict):
+            return _hata(kimlik, -32602, "arguments bir nesne olmalı")
+        yol = girdi.get("yol")
         if not isinstance(yol, str) or not yol.strip():
             metin, hata = "yol yazılmadı", True
         else:
@@ -117,13 +129,14 @@ def yanit(istek: dict):
             except ImportError as e:        # bu yorumlayıcıda paket yok: kurulum bittiyse kurulu ortama devredilir
                 metin, hata = _devret(yol) or (
                     f"Kişisel Veri Maskeleme kurulumu tamamlanmadı (eksik paket: {e.name or '?'}). İlk kurulum "
-                    "kendiliğinden başlar ve arka planda birkaç dakika sürer; bitince araç yeniden çağrılır. "
+                    "kendiliğinden başlar ve arka planda birkaç dakika sürer (Python 3.11 ya da üstü gerekir); bitince "
+                    "araç yeniden çağrılır. "
                     "Belgeyi başka yoldan okuma, kullanıcıya bildir.", True)
             except Exception as e:          # ileti hatanın yalnız türünü taşır (içerik sızmasın)
                 metin, hata = f"beklenmeyen hata: {e.__class__.__name__}", True
         sonuc = {"content": [{"type": "text", "text": metin}], "isError": hata}
     else:
-        return {"jsonrpc": "2.0", "id": kimlik, "error": {"code": -32601, "message": f"yöntem yok: {yontem}"}}
+        return _hata(kimlik, -32601, f"yöntem yok: {yontem}")
     return {"jsonrpc": "2.0", "id": kimlik, "result": sonuc}
 
 
@@ -142,11 +155,14 @@ def calistir(giris=None, cikis=None) -> None:
         try:
             istek = json.loads(satir)
         except ValueError:
-            y = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "çözümlenemeyen ileti"}}
+            y = _hata(None, -32700, "çözümlenemeyen ileti")
         else:
             # motorun ekrana yazdığı her şey stderr'e gider: stdout yalnız protokolündür
             with contextlib.redirect_stdout(sys.stderr):
-                y = yanit(istek) if isinstance(istek, dict) else None
+                try:
+                    y = yanit(istek) if isinstance(istek, dict) else None
+                except Exception as e:      # tek bozuk istek sunucuyu düşürmez; ileti hatanın yalnız türünü taşır
+                    y = _hata(istek.get("id"), -32603, f"iç hata: {e.__class__.__name__}")
         if y is not None:
             cikis.write((json.dumps(y, ensure_ascii=False) + "\n").encode("utf-8"))
             cikis.flush()

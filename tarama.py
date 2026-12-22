@@ -14,11 +14,13 @@ Kullanım:
 
 Son güncelleme: 2026-11-13
 """
+import atexit
 import base64
 import binascii
 import hashlib
 import html
 import io
+import lzma
 import os
 import re
 import shutil
@@ -29,6 +31,7 @@ import threading
 import time
 import unicodedata
 import zipfile
+import zlib
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -37,6 +40,9 @@ from pathlib import Path
 def _guvenli_xml(veri):
     """Office/UDF içi XML: varlık çözülmez, DTD yüklenmez, ağ yok (XXE ve varlık şişirmesine karşı, 27.11.2026)."""
     from lxml import etree
+    # "Strict Open XML" kaydı aynı öğeleri başka ad alanıyla yazar; çevrilmezse belge boş görünür (22.12.2026)
+    if b"purl.oclc.org/ooxml" in veri:
+        veri = re.sub(rb"http://purl\.oclc\.org/ooxml/(\w+)/(\w+)", rb"http://schemas.openxmlformats.org/\1/2006/\2", veri)
     return etree.fromstring(veri, etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
 
 
@@ -79,13 +85,14 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.29.6"
+SURUM = "0.30.0"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
 import kurallar as K  # noqa: E402
 # PDF: pypdfium2 (Apache-2.0/BSD-3) · OCR: Tesseract programı (Apache-2.0), tools/tesseract · 08.11.2026'da PyMuPDF'in yerine
-from belge import TESSDATA, Belge, BuyukGorsel, OcrHatasi, OcrMetni, islemci_suresi, ocr as _tess_ocr, ocr_dili  # noqa: E402,F401
+from belge import (TESSDATA, Belge, BuyukGorsel, OcrHatasi, OcrMetni, gorsel_ac, islemci_suresi,  # noqa: E402,F401
+                   ocr as _tess_ocr, ocr_dili)
 # İkinci OCR: PP-OCRv6 (Apache-2.0) onnxruntime ile, yalnız Tesseract'ın okuyamadığı sayfada (27.11.2026)
 import ikinci_ocr  # noqa: E402
 
@@ -1229,13 +1236,14 @@ def ocr_iyilestir(pix) -> str | None:
 
 GORSEL_SINIRI = 40        # bir belgede okunan gömülü görsel sayısı (süre sınırı); fazlası "okunmadı" diye bildirilir
 GRAFIK_SATIR = 2000       # bir grafikten tabloya alınan en çok veri noktası
+_GORSEL_UZANTI = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".webp", ".emf", ".wmf", ".svg")
 _ORTAM_UZANTI = (".mp3", ".mp4", ".m4a", ".m4v", ".wav", ".wma", ".wmv", ".avi", ".mov", ".mpg", ".mpeg", ".mkv")
 
 
 def _gorsel_ac(veri: bytes):
     """Gömülü görselin beyaz zemine oturtulmuş RGB görüntüsü; açılamayan biçimde None."""
     try:
-        img = Image.open(io.BytesIO(veri))
+        img = gorsel_ac(io.BytesIO(veri), gomulu=True)
         if img.format in ("WMF", "EMF"):
             img.load(dpi=200)                # vektör çizimi yalnız Windows çizer; çizilemezse biçim okunamadı sayılır
         if img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info):
@@ -1249,8 +1257,8 @@ def _gorsel_ac(veri: bytes):
 
 
 def _gorsel_karari(veri: bytes, ad: str) -> tuple:
-    """Gömülü tek görselin kararı: ("okundu", metin) | ("okunamadi", "") | ("yazisiz", "") | ("kucuk", "") |
-    ("bicim", "") | ("ortam", ""). Okuma, taranmış sayfayla aynı hattan geçer (yön, eğiklik, güvenilirlik ölçüsü):
+    """Gömülü tek görselin kararı: ("okundu", metin, okuma ölçüleri) | ("okunamadi", "") | ("yazisiz", "") |
+    ("kucuk", "") | ("simge", "") | ("cizim", "") | ("bicim", "") | ("ortam", ""). Okuma, taranmış sayfayla aynı hattan geçer (yön, eğiklik, güvenilirlik ölçüsü):
     güvenilir okunamayan görselin kırıntısı çıktıya girmez. Kâğıt görünümlü (açık zeminli) ama okunamayan büyük görsel
     "okunamadı"dır: bulanık yazı, el yazısı ya da taranmış ek olabilir. Simge boyutundaki görsel okunmaz."""
     kucuk_ad = ad.lower()
@@ -1259,18 +1267,18 @@ def _gorsel_karari(veri: bytes, ad: str) -> tuple:
     if kucuk_ad.endswith(".svg"):
         m = html.unescape(" ".join(re.findall(r"<(?:text|tspan|title|desc)\b[^>]*>([^<]+)",
                                               veri.decode("utf-8", errors="replace")))).strip()
-        return ("okundu", m) if m else ("kucuk", "")
+        return ("okundu", m) if m else ("cizim", "")
     img = _gorsel_ac(veri)
     if img is None:
         return "bicim", ""
     w, h = img.size
     if max(w, h) < 120 or w * h < 20_000:
-        return "kucuk", ""
+        return "kucuk" if max(w, h) >= 64 else "simge", ""
     if max(w, h) > EN_BUYUK_KENAR:
         img.thumbnail((EN_BUYUK_KENAR, EN_BUYUK_KENAR))
     o = _taranmis_sayfa_oku(img)
     if o["metin"] is not None and o["metin"].strip():
-        return "okundu", o["metin"]
+        return "okundu", o["metin"], {"kapsam": o.get("kapsam", 1.0), "kesildi": o.get("kesildi", False)}
     if o["yazi"] and min(w, h) >= 300 and w * h >= 250_000 and not _bos_sayfa(img):
         return "okunamadi", ""
     return "yazisiz", ""
@@ -1281,7 +1289,9 @@ def gomulu_gorseller(z, onek: str) -> dict:
     girmez. Dönüş: {"metinler": [okunan metin], "eksik": [bildirim], "bilgi": [bildirim], "say": Counter}.
     12.11.2026: eski hat yalnız Word'de çalışıyor ve güvenilirlik ölçmüyordu; okuyamadığı görseli de yazısız fotoğrafı
     da "metin okunamadı" diye geçiyor, belge "tamam" çıkıyordu. Sunum ve Excel'deki görsel hiç okunmuyordu."""
-    adlar = sorted((n for n in z.namelist() if n.startswith(onek + "/media/") and not n.endswith("/")),
+    # görsel klasörü paketin kökünde de olabilir (media/…); klasör dışında duran görsel uzantısından tanınır
+    adlar = sorted((n for n in z.namelist() if not n.endswith("/") and not n.startswith("docProps/")
+                    and "/embeddings/" not in n and ("/media/" in "/" + n or n.lower().endswith(_GORSEL_UZANTI))),
                    key=lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)])
     gorulen, isler, fazla = set(), [], 0
     for n in adlar:
@@ -1301,7 +1311,7 @@ def gomulu_gorseller(z, onek: str) -> dict:
             kararlar = list(h.map(lambda x: _gorsel_karari(x[1], x[0]), isler))
     else:
         kararlar = [_gorsel_karari(v, n) for n, v in isler]
-    say = Counter(k for k, _ in kararlar)
+    say = Counter(k for k, *_ in kararlar)
     eksik, bilgi = [], []
     if say["okunamadi"]:
         eksik.append(f"belgeye gömülü {say['okunamadi']} görseldeki yazı güvenilir okunamadı (bulanık yazı, el yazısı, "
@@ -1310,7 +1320,16 @@ def gomulu_gorseller(z, onek: str) -> dict:
     if say["bicim"] or fazla:
         eksik.append(f"belgeye gömülü {say['bicim'] + fazla} görsel okunamadı (desteklenmeyen biçim ya da {GORSEL_SINIRI} "
                      "görsel sınırı); temiz kopyaya alınmadı.")
-    ikinci = sum(1 for k, m in kararlar if k == "okundu" and isinstance(m, ikinci_ocr.OkumaSonucu))
+    yarim = sum(1 for k, _, *o in kararlar if k == "okundu" and o
+                and (o[0]["kesildi"] or o[0]["kapsam"] < YG_KAPSAMA))
+    if yarim:
+        bilgi.append(f"belgeye gömülü {yarim} görseldeki yazının bir bölümü okunamadı; temiz kopyayı asıl belgeyle "
+                     "karşılaştırın.")
+    if say["kucuk"]:
+        bilgi.append(f"belgedeki {say['kucuk']} küçük görsel okunmadı; içinde yazı varsa temiz kopyada yer almaz.")
+    if say["cizim"] > len(kararlar) - say["cizim"]:       # Word her SVG'nin yanına PNG kopyasını koyar; o okunur
+        bilgi.append("belgede yazı öğesi taşımayan SVG çizim var; yazı çizgiye çevrilmişse okunmamıştır.")
+    ikinci = sum(1 for k, m, *_ in kararlar if k == "okundu" and isinstance(m, ikinci_ocr.OkumaSonucu))
     if ikinci:
         bilgi.append(f"belgeye gömülü {ikinci} görsel ikinci yazı tanıma motoruyla okundu; bu motor harfleri daha sık "
                      "yanlış okur ve yanlış okunan ad maskelenmeyebilir. Temiz kopyayı asıl belgeyle karşılaştırın.")
@@ -1319,7 +1338,7 @@ def gomulu_gorseller(z, onek: str) -> dict:
                      "temiz kopyaya alınmaz. Fotoğraftaki yüz, plaka ya da kişi yalnız asıl belgede kalır.")
     if say["ortam"]:
         bilgi.append(f"belgedeki {say['ortam']} ses ya da video dosyası temiz kopyaya alınmaz.")
-    return {"metinler": [m for k, m in kararlar if k == "okundu"], "eksik": eksik, "bilgi": bilgi, "say": say}
+    return {"metinler": [m for k, m, *_ in kararlar if k == "okundu"], "eksik": eksik, "bilgi": bilgi, "say": say}
 
 
 # ------------------------------------------------------------------ 3) okuma (her tür için: sınıflandırma metni + üretim verisi)
@@ -1399,9 +1418,18 @@ _P_AYRAC = {W + "tab": "\t", W + "ptab": "\t", W + "br": "\n", W + "cr": "\n", W
 
 def _bloklar(kap, gorulen=None):
     """Sırayla ("p", metin) | ("tablo", satırlar) | ("kutu", metin). Yorum, alan kodu, köprü adresi alınmaz."""
+    onek = ""
     for c in _acik(kap):
+        if onek and c.tag != W + "p":
+            yield "p", onek
+            onek = ""
         if c.tag == W + "p":
-            yield "p", _p_metni(c, gorulen)
+            onek += _p_metni(c, gorulen)
+            # paragraf işareti silinmişse (izlenen değişiklik) Word iki paragrafı bitişik gösterir: ayrı okunursa numara
+            # ikiye bölünüp örüntüden kaçar (22.12.2026)
+            if c.find(f"{W}pPr/{W}rPr/{W}del") is None:
+                yield "p", onek
+                onek = ""
             for tx in c.iter(W + "txbxContent"):
                 if not any(a.tag in (W + "txbxContent", MC_FALLBACK) for a in _ust(tx, c)):
                     for tur, m in _bloklar(tx, gorulen):
@@ -1414,6 +1442,8 @@ def _bloklar(kap, gorulen=None):
             if gorulen is not None:
                 gorulen.update(parca)
             yield "p", "".join(el.text or "" for el in parca)
+    if onek:
+        yield "p", onek
 
 
 def _hucre(tc, gorulen=None):
@@ -1534,6 +1564,8 @@ def _ek_ogeler(z, onek: str, grafik_tablosu=True) -> tuple:
                                  if x.endswith(".xml") and ic.getinfo(x).file_size <= 20_000_000]
             except Exception:
                 pass
+    if yeni_grafik := len(sirali(rf"{onek}/charts/chartEx\d*\.xml")):
+        eksik.append(f"belgedeki {yeni_grafik} yeni tür grafiğin (şelale, ağaç haritası gibi) yazısı temiz kopyaya alınmadı.")
     if gomulu:
         eksik.append(f"belgeye gömülü {len(gomulu)} dosya (Excel tablosu ya da başka belge) açılmadı; içeriği temiz kopyaya "
                      "alınmadı. Gerekiyorsa o dosyayı ayrıca tarayın.")
@@ -1636,6 +1668,9 @@ def sunum_oku(kaynak: Path) -> dict:
             "sinif_metni": "\n".join([tum, ek_metin, *gorsel["metinler"]])}
 
 
+_DEGERSIZ_FORMUL = re.compile(rb"<c\b[^>]*>\s*<f\b(?:[^>]*/>|[^>]*>[^<]*</f>)\s*(?:<v\s*/>|<v>\s*</v>)?\s*</c>")
+
+
 def excel_oku(kaynak: Path) -> dict:
     import openpyxl
     wb = openpyxl.load_workbook(kaynak, data_only=True)      # formül değil son hesaplanan değer
@@ -1651,6 +1686,12 @@ def excel_oku(kaynak: Path) -> dict:
         ham = "\n".join(_xml_duz(z.read(n)) for n in z.namelist() if n.endswith(".xml"))
         ek, ek_eksik, ek_metin = _ek_ogeler(z, "xl", grafik_tablosu=False)
         gorsel = gomulu_gorseller(z, "xl")
+        # başka programın ürettiği kitapta formülün hesaplanmış değeri bulunmayabilir: hücre sessizce boş kalmasın
+        degersiz = sum(len(_DEGERSIZ_FORMUL.findall(z.read(n))) for n in z.namelist()
+                       if re.fullmatch(r"xl/worksheets/[^/]+\.xml", n))
+    if degersiz:
+        ek_eksik.append(f"{degersiz} formül hücresinin hesaplanmış değeri dosyada yok, temiz kopyada boş kaldı. Dosyayı "
+                        "Excel'de açıp kaydedin, sonra yeniden bırakın.")
     bos = not any(v not in (None, "") for _, _, rows in sayfalar for r in rows for v in r)
     return {"sayfalar": sayfalar, "ek": ek, "gorsel": gorsel, "eksik": ek_eksik + gorsel["eksik"], "bilgi": gorsel["bilgi"],
             "govde_bos": bos and _ogeler_bos(ek),
@@ -1780,14 +1821,65 @@ def okuma_hatasi(e: BaseException, kaynak: Path) -> str:
     return f"okunamadı: {e.__class__.__name__} (dosya bozuk, şifreli ya da desteklenmeyen biçimde olabilir)"
 
 
+GORUNTU_PAYI = 0.02       # sayfanın bu kadarını kaplayan görselin yazısı okunur (madde imi, çizgi sayılmaz)
+ARTIK_PAYI = 0.15         # görseller sayfanın bu kadarını kaplıyorsa okunamayan görüntü sayfayı okunamadı yapabilir
+ARTIK_YARI = 0.5          # görsel sayfanın yarısına ulaşıyorsa sayfa taranmış sayfa sayılır, istisna uygulanmaz
+ARTIK_METIN = 40          # metin katmanında bu kadar sözcük varsa sayfanın asıl içeriği okunmuştur
+_ARTIK_SOZCUK = re.compile(r"\w{3,}")
+
+
+def _artik_durdurur(o: dict, pay: float, katman: str) -> bool:
+    """Metin katmanı olan sayfada okunamayan görüntü sayfayı "okunamadı" yapar mı? Sayfanın yarısından küçük görsel, kâğıda
+    benzemiyorsa (kapak fotoğrafı) ya da sayfada yeterli metin varsa durdurmaz: metin çıkar, görüntü uyarıyla bildirilir.
+    22.12.2026: koyu kapak görseli bütün belgeyi, küçük bir şekil sağlam metinli sayfayı düşürüyordu."""
+    if not o["agir"] or pay < ARTIK_PAYI:
+        return False
+    return pay >= ARTIK_YARI or o["kagit"] >= KAGIT_ESIK and len(_ARTIK_SOZCUK.findall(katman)) < ARTIK_METIN
+
+
+def _artik_oku(img, maske, katman: str) -> dict | None:
+    """Metin katmanı olan sayfada katmanda BULUNMAYAN yazı: katman harfleri boyanmış görüntü taranmış sayfa hattından
+    geçer. Dönüş None: geriye yazı kalmamış; yoksa hattın sonucu + "artik" (katmanda olmayan satırlar) ve "agir"
+    (belge görünümlü görüntü okunamadı ve katmandan daha çok yer kaplıyor). 22.12.2026: altında bir satır e-imza metni
+    bulunan taranmış sayfa yalnız o satırla "tamam" çıkıyordu; gizlilik damgası ve gövde hiç bildirilmiyordu."""
+    import numpy as np
+    w, h = img.size
+    if max(w, h) < 120 or w * h < 20_000:
+        return None
+    gri, artik_h, katman_h = np.asarray(img.convert("L"), dtype=np.float32), 0, 0
+    for i in range(16):
+        for j in range(16):
+            d = (slice(i * h // 16, (i + 1) * h // 16), slice(j * w // 16, (j + 1) * w // 16))
+            if not gri[d].size:
+                continue
+            if maske[d].mean() >= 0.03:
+                katman_h += 1
+            elif gri[d].std() >= 6:
+                artik_h += 1
+    if not artik_h:
+        return None
+    o = _taranmis_sayfa_oku(img)
+    bilinen = set(_ARTIK_SOZCUK.findall(K.katla(katman)))
+    satirlar = []
+    for satir in (o["metin"] or "").splitlines():
+        s = _ARTIK_SOZCUK.findall(K.katla(satir))
+        if s and 2 * sum(x not in bilinen for x in s) >= len(s):
+            satirlar.append(satir)
+    okunamadi = o["metin"] is None and o["yazi"] and not _bos_sayfa(img)
+    return {**o, "artik": "\n".join(satirlar), "okunamadi": okunamadi,
+            "agir": okunamadi and artik_h > katman_h and (o["belge"] or o["kagit"] >= KAGIT_ESIK)}
+
+
 def gorsel_oku(kaynak: Path) -> dict:
-    sayfalar, isler, tablo_olasi, gorunmez = [], [], False, 0
+    sayfalar, isler, tablo_olasi, gorunmez, olculmeyen, artiklar = [], [], False, 0, [], {}
     bitis = time.monotonic() + belge_suresi()
     with Belge.ac(kaynak) as d:
         n = ocr_is_sayisi()
 
         def calis(is_):
             i, tur, img, dpi_ = is_
+            if tur == "artik":
+                return i, tur, _artik_oku(img, dpi_, sayfalar[i]["katman"])
             return i, tur, (_tess_ocr(img, dpi=dpi_) if tur == "katman" else _taranmis_sayfa_oku(img))
 
         def bosalt():
@@ -1802,6 +1894,14 @@ def gorsel_oku(kaynak: Path) -> dict:
             for (i, tur, o), is_ in zip(sonuclar, isler):
                 if tur == "katman":
                     sayfalar[i]["ocr"] = o
+                    continue
+                if tur == "artik":
+                    if o is not None:
+                        sayfalar[i].update({
+                            "artik": o["artik"], "artik_ham": o["metin"] or "", "artik_okunamadi": o["okunamadi"],
+                            "guvenilir": bool(o["artik"]), "kapsam": o.get("kapsam", 1.0), "kesildi": o["kesildi"],
+                            "ikinci": o.get("ikinci", False),
+                            "artik_agir": _artik_durdurur(o, sayfalar[i]["gorsel_payi"], sayfalar[i]["katman"])})
                     continue
                 # güvenilirlik hattın kararıdır: yazı satırındaki sözcüklerle ölçülmüş olabilir (doku kırıntısı hariç)
                 sayfalar[i].update({"ocr": o["metin"] or "", "guvenilir": o["metin"] is not None, "yazi": o["yazi"],
@@ -1823,13 +1923,16 @@ def gorsel_oku(kaynak: Path) -> dict:
             ham = s.metin(ham=True) if s.pdf_mi and s.gorunmez_harfler() else katman
             if ham != katman:
                 gorunmez += len(s.gorunmez_harfler())
+            if s.pdf_mi and not getattr(s, "gorunmez_olculdu", True):
+                olculmeyen.append(len(sayfalar) + 1)
             if len(katman.strip()) >= 20:
                 # metin katmanı dolu ve görsel taşımayan sayfa OCR'lanmaz: OCR yalnız görüntüdeki yazıyı ekler
                 # (01.11.2026: 83 sayfalık metinli PDF 643 sn sürüyordu)
-                alan = (s.boyut[0] * s.boyut[1]) or 1     # madde imi, çizgi gibi küçük görsel sayılmaz: sayfanın %2'si
-                gorselli = not d.is_pdf or any(abs((x1 - x0) * (y1 - y0)) / alan >= 0.02
-                                               for x0, y0, x1, y1 in s.gorsel_kutulari())
-                p = {"katman": katman, "katman_ham": ham, "ocr": "", "bos": False, "yazi": True}
+                # pay görsellerin toplamıdır: ince şeritlere bölünmüş taramada tek şerit eşiğin altında kalır (22.12.2026)
+                pay = s.gorsel_payi()
+                cizgi = pay < GORUNTU_PAYI and s.cizgi_yazi_olasi()        # yazısı çizgiye (eğriye) çevrilmiş sayfa
+                gorselli = pay >= GORUNTU_PAYI or cizgi
+                p = {"katman": katman, "katman_ham": ham, "ocr": "", "bos": False, "yazi": True, "gorsel_payi": pay}
                 # tablo geometrisi: kişisel veri başlığı görülen ilk sayfadan itibaren (tablo sonraki sayfada başlıksız sürer)
                 if d.is_pdf and (tablo_olasi or _BASLIK_IPUCU.search(K.katla(katman))):
                     tablo_olasi = True
@@ -1845,6 +1948,16 @@ def gorsel_oku(kaynak: Path) -> dict:
                         kaynak_dpi = s.dpi if s.dpi and s.dpi >= 150 else 96
                         img, dpi_ = s.goruntu(min(300 / kaynak_dpi, OCR_EN_BUYUK / max(s.boyut))), 300
                     isler.append((len(sayfalar) - 1, "katman", img, dpi_))
+                    if s.pdf_mi:
+                        z = min(DPI / 72, EN_BUYUK_KENAR / max(s.boyut))
+                        img, maske = s.katmansiz_goruntu(z)
+                        sinir = None if cizgi else s.gorsel_siniri(z)
+                        if sinir and sinir[2] > sinir[0] and sinir[3] > sinir[1]:
+                            img, maske = img.crop(sinir), maske[sinir[1]:sinir[3], sinir[0]:sinir[2]]
+                        oz = hashlib.sha256(img.tobytes()).digest()       # her sayfadaki aynı logo bir kez okunur
+                        if oz not in artiklar:
+                            artiklar[oz] = len(sayfalar)
+                            isler.append((len(sayfalar) - 1, "artik", img, maske))
                 continue
             # metin katmanı yok (taranmış sayfa, fotoğraf): fotoğraf okuma hattı (perspektif, aydınlatma, gürültü,
             # harf boyu, eğiklik, yön ve ayna); güvenilir okunamazsa ocr boş kalır ve sayfa okunamadı kapısına düşer
@@ -1859,15 +1972,56 @@ def gorsel_oku(kaynak: Path) -> dict:
         for p, s in zip(sayfalar, d if d.is_pdf else ()):
             p["form"] = s.form_alanlari() if hasattr(s, "form_alanlari") else []
     formlar = "\n".join(f"{e}: {v}" for p in sayfalar for e, v in p.get("form", []))
-    tum = "\n".join(p.get("katman_ham", p["katman"]) + "\n" + p["ocr"] for p in sayfalar) + "\n" + \
-        "\n".join(notlar + ek) + "\n" + formlar
+    tum = "\n".join(p.get("katman_ham", p["katman"]) + "\n" + p["ocr"] + "\n" + p.get("artik_ham", "")
+                    for p in sayfalar) + "\n" + "\n".join(notlar + ek) + "\n" + formlar
     bilgi = []
     if gorunmez:
         bilgi.append(f"belgede sayfada görünmeyen (beyaz, örtülü ya da saydam) {gorunmez} harflik yazı vardı; "
                      "temiz kopyaya alınmadı.")
+    if olculmeyen:
+        bilgi.append(f"sayfa {_sayfa_listesi(olculmeyen)}: görünmeyen yazı denetimi yapılamadı; temiz kopyayı asıl belgeyle "
+                     "karşılaştırın.")
     if ek:
         bilgi.append(f"belgeye gömülü {len(ek)} ek dosyası vardı; açılmadı, temiz kopyaya alınmadı.")
     return {"sayfalar": sayfalar, "sinif_metni": tum, "bilgi": bilgi}
+
+
+def _sayfa_listesi(sayfalar, en_cok=5) -> str:
+    s = [str(i) for i in sayfalar]
+    return ", ".join(s[:en_cok]) + (f" ve {len(s) - en_cok} sayfa daha" if len(s) > en_cok else "")
+
+
+# UTF-8 metnin Windows kod sayfasıyla okunup yeniden kaydedilmiş hâli: "ü" yerine "Ã¼", "ı" yerine "Ä±"
+_BOZUK_KODLAMA = re.compile("[\u00c3\u00c4\u00c5][\u0080-\u00bf\u0152-\u0192\u02c6\u02dc\u2010-\u203a\u20ac\u2122]")
+
+
+def _tek_bayt(metin: str, kod: str) -> bytes:
+    """Metnin tek baytlık kodlamadaki hâli. Kodlamada tanımsız bayt (Ş'nin ikinci baytı 0x9E) metinde aynı numaralı
+    denetim karakteri olarak durur; o da kendi baytına döner."""
+    return b"".join(bytes([ord(h)]) if "\x80" <= h <= "\x9f" else h.encode(kod) for h in metin)
+
+
+def _kodlama_onar(metin: str) -> str:
+    """İki kez kodlanmış Türkçe metni düzeltir; düzeltilemiyorsa olduğu gibi bırakır. Bozuk harfli ad ad listesinden,
+    bozuk etiket ("DoÄŸum Tarihi") etiket kuralından kaçar (22.12.2026)."""
+    if len(_BOZUK_KODLAMA.findall(metin)) < 3:
+        return metin
+    for kod in ("cp1254", "cp1252"):
+        try:
+            return _tek_bayt(metin, kod).decode("utf-8")
+        except UnicodeError:
+            continue
+    # yalnız bir bölümü bozuk olan metin: satır satır denenir
+    out = []
+    for satir in metin.split("\n"):
+        for kod in ("cp1254", "cp1252"):
+            try:
+                satir = _tek_bayt(satir, kod).decode("utf-8") if _BOZUK_KODLAMA.search(satir) else satir
+                break
+            except UnicodeError:
+                continue
+        out.append(satir)
+    return "\n".join(out)
 
 
 def _metin_coz(veri: bytes) -> str:
@@ -1881,8 +2035,13 @@ def _metin_coz(veri: bytes) -> str:
     if veri[:2000].count(b"\x00") * 4 >= len(veri[:2000]) > 0:           # BOM'suz UTF-16: her ikinci bayt NUL
         return veri.decode("utf-16-le" if veri[1:2] == b"\x00" else "utf-16-be", errors="replace")
     try:
-        return veri.decode("utf-8")
+        return _kodlama_onar(veri.decode("utf-8"))
     except UnicodeDecodeError:
+        # birkaç baytı bozuk UTF-8 dosya cp1254 sayılırsa bütün Türkçe harfler bozulur, adlar tanınmaz (22.12.2026)
+        m = veri.decode("utf-8", errors="replace")
+        bozuk = m.count("\ufffd")
+        if sum(c > "\x7f" for c in m) - bozuk >= max(3, 5 * bozuk):
+            return m
         return veri.decode("cp1254", errors="replace")
 
 
@@ -2136,6 +2295,11 @@ def _ek_yaz(doc, veri, mk: Maskeleyici) -> None:
             doc.add_paragraph(f"[görsel {no}] " + mk.satirli(m, ocr=True).strip())
 
 
+def _paragraf(mk, onceki: str, m: str) -> str:
+    """Kısa paragraf bir öncekinin değeri olabilir: alt alta yazılmış "Doğum Yeri:" / "Kars"."""
+    return mk.etiketli(onceki, m) if len(m.strip()) <= 60 else mk.metin(m)
+
+
 def word_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
     doc = _yeni_docx()
     basliklar = {"header": "Üst bilgi", "footer": "Alt bilgi", "footnotes": "Dipnotlar", "endnotes": "Son notlar"}
@@ -2150,7 +2314,7 @@ def word_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
                     _tablo_yaz(doc, m, mk)
                 onceki = ""
             elif m.strip():
-                deger = mk.etiketli(onceki, m) if len(m.strip()) <= 60 else mk.metin(m)    # kısa değer paragrafı
+                deger = _paragraf(mk, onceki, m)
                 doc.add_paragraph(("[Metin kutusu] " if tur == "kutu" else "") + deger)
                 onceki = m
     _ek_yaz(doc, veri, mk)
@@ -2161,11 +2325,14 @@ def sunum_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
     doc = _yeni_docx()
     for baslik, ogeler in veri["slaytlar"]:
         doc.add_heading(baslik, 2)
+        onceki = ""
         for tur, m in ogeler:
             if tur == "tablo":
                 _tablo_yaz(doc, m, mk)
+                onceki = ""
             elif m.strip():
-                doc.add_paragraph(mk.metin(m))
+                doc.add_paragraph(_paragraf(mk, onceki, m))
+                onceki = m
     _ek_yaz(doc, veri, mk)
     return [_kaydet_docx(doc, cikti)]
 
@@ -2350,6 +2517,15 @@ def _excel_hucre(mk: Maskeleyici, satirlar, si, ci, v, adlar_ac, para):
     return m
 
 
+def _satir_ekle(ys, hucreler) -> None:
+    """Satırı ekler. "=" ile başlayan yazı formül değil yazı olarak kalır: aslında yazı olan hücre temiz kopyada çalışan
+    bir formüle (dış bağlantı, komut) dönüşmesin (22.12.2026)."""
+    ys.append(hucreler)
+    for c, v in enumerate(hucreler, 1):
+        if isinstance(v, str) and v.startswith("="):
+            ys.cell(ys.max_row, c).data_type = "s"
+
+
 def excel_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
     """Değerlerden YENİ çalışma kitabı. Başlığı kişisel veri gösteren sütun silinir (m.6 sütunu dâhil), ad sütunu
     [KİŞİ#n] olur; geri kalan tablo kullanılabilir kalır (KVKK m.4/2-ç ölçülülük)."""
@@ -2388,7 +2564,7 @@ def excel_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
                     out.append(mk.deger(v, adlar=adlar_ac, para=ci in para))      # başlık hücresi değer değildir
                 else:
                     out.append(_excel_hucre(mk, satirlar, si, ci, v, adlar_ac, ci in para))
-            ys.append(out)        # yorum, ad tanımı, pivot önbelleği, dış bağlantı, formül alınmaz
+            _satir_ekle(ys, out)  # yorum, ad tanımı, pivot önbelleği, dış bağlantı, formül alınmaz
     # Hücrede durmayan yazı: metin kutusu, şema, grafik başlığı ve okunan görsellerin metni ayrı sayfaya yazılır
     ek_satirlar = []
     for tur, m in veri.get("ek") or []:
@@ -2403,7 +2579,7 @@ def excel_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
     if ek_satirlar:
         ys = yeni.create_sheet("Çizim ve görsel metinleri")
         for s in ek_satirlar:               # denetim karakteri hücreye yazılamaz (OCR kırıntısı)
-            ys.append([re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", h) for h in s])
+            _satir_ekle(ys, [re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", h) for h in s])
     if not yeni.worksheets:
         yeni.create_sheet("sayfa 1")
     yeni.properties.creator = ""
@@ -2753,7 +2929,9 @@ def gorsel_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
                 for i, p in enumerate(veri["sayfalar"], 1)]
     # form alanı cevapları ve notlar: etiketiyle birlikte maskelenir ("Adı Soyadı: …" bağlamı adı tanıtır)
     for i, p in enumerate(veri["sayfalar"]):
-        if p.get("form"):
+        if p.get("artik") and not p.get("haric"):
+            metinler[i] += "\n\n[Sayfadaki görüntünün yazısı]\n" + mk.satirli(p["artik"], ocr=True)
+        if p.get("form") and not p.get("haric"):
             metinler[i] += "\n\n[Form alanları ve notlar]\n" + "\n".join(
                 mk.satirli(f"{e}: {v}" if e else v) for e, v in p["form"])
     txt = cikti.with_suffix(".txt")
@@ -2784,12 +2962,21 @@ def csv_uret(veri, cikti: Path, mk: Maskeleyici, ayar) -> list:
     tanınmasa da sütun başlığı yeter (09.11.2026 kırmızı takım: "Ad;Soyad" CSV'de listede olmayan ad sızdı)."""
     import csv as _csv
     satirlar = veri.get("satirlar")
+    ayrac, kararlar = veri["ayrac"], None
     if not satirlar or len(satirlar) < 2 or max(len(x) for x in satirlar) < 2:
-        return metin_uret(veri, cikti, mk, ayar)
-    kararlar = sutun_kararlari(satirlar)
-    mk.csv_ayrac = veri["ayrac"]                 # çıkış kapısı çıktıyı aynı ayraçla hücrelere böler
+        # tek sütunlu liste ("Ad Soyad" ve altında adlar): ayraç yoktur, sütun kuralı yine geçerlidir (22.12.2026)
+        satirlar, ayrac = [[x] for x in veri["metin"].splitlines() if x.strip()], ","
+        if len(satirlar) < 2 or re.search(r"[;,\t|]", satirlar[0][0]):
+            return metin_uret(veri, cikti, mk, ayar)
+        # başlık ve tek değer: başlık satırı ölçüsü iki satırda çalışmaz, başlığın kendisine bakılır
+        kararlar = sutun_kararlari(satirlar) or (K.satir_sutun_kararlari(satirlar[0]) if len(satirlar) == 2 else {})
+        if not kararlar:
+            return metin_uret(veri, cikti, mk, ayar)
+    if kararlar is None:
+        kararlar = sutun_kararlari(satirlar)
+    mk.csv_ayrac = ayrac                         # çıkış kapısı çıktıyı aynı ayraçla hücrelere böler
     b = io.StringIO()
-    w = _csv.writer(b, delimiter=veri["ayrac"], lineterminator="\n")
+    w = _csv.writer(b, delimiter=ayrac, lineterminator="\n")
     for si, x in enumerate(satirlar):
         w.writerow([_tablo_hucresi(mk, kararlar, si, i, x) or "" for i in range(len(x))])
     y = cikti.with_suffix(".csv")
@@ -2903,7 +3090,7 @@ def cikis_kapisi(yol: Path, mk=None) -> list:
                         sebep.append(f"sayfa {i}: açıklama/form alanı var")
                     sebep += _icerik_kontrol(_ocr(s), f"sayfa {i} görüntüsü")
         elif uz == ".png":
-            with Image.open(yol) as img:
+            with gorsel_ac(yol) as img:
                 if img.getexif() or set(img.info) - {"dpi"}:
                     sebep.append(f"görüntü meta verisi var: {sorted(img.info)}")
             with Belge.ac(yol) as d:
@@ -3025,8 +3212,8 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
     # --- okunamayan görüntü: metin katmanı olmayan sayfada OCR kırıntı üretmişse içerik bilinmiyordur, gönderilmez
     if kisa in ("gorsel", "pdf"):
         sorunlu = [(i, p) for i, p in enumerate(veri["sayfalar"], 1)
-                   if len(p["katman"].strip()) < 20 and not p.get("guvenilir", K.ocr_guvenilir(p["ocr"]))
-                   and not p.get("bos")]
+                   if p.get("artik_agir") or len(p["katman"].strip()) < 20
+                   and not p.get("guvenilir", K.ocr_guvenilir(p["ocr"])) and not p.get("bos")]
         # yazısız görsel (saha fotoğrafı) okunamayan belgeden AYRI bildirilir; ikisi de temiz sayılmaz, dosya yazılmaz
         yazisiz = [i for i, p in sorunlu if p.get("yazi") is False]
         okunamayan = [i for i, p in sorunlu if p.get("yazi") is not False]
@@ -3034,10 +3221,10 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
                 if len(p["katman"].strip()) >= 20 or not p.get("bos")]
         sebep = []
         if okunamayan:
-            sebep.append(f"sayfa {', '.join(map(str, okunamayan[:5]))}: görüntüdeki yazı güvenilir okunamadı (fotoğraf "
+            sebep.append(f"sayfa {_sayfa_listesi(okunamayan)}: görüntüdeki yazı güvenilir okunamadı (fotoğraf "
                          "bulanık, eğik, parlak ya da el yazısı olabilir). Belgeyi düz ve net tarayıp yeniden deneyin.")
         if yazisiz:
-            sebep.append(f"sayfa {', '.join(map(str, yazisiz[:5]))}: görselde okunabilir yazı yok (saha fotoğrafı gibi). "
+            sebep.append(f"sayfa {_sayfa_listesi(yazisiz)}: görselde okunabilir yazı yok (saha fotoğrafı gibi). "
                          "Program görüntüden yalnız yazı çıkarır; görselde yüz, araç plakası, ev ya da kişi bulunabilir. "
                          "Görseli elle kontrol edin.")
         if yazisiz and not okunamayan and yazisiz == dolu:
@@ -3082,6 +3269,10 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
             return {"durum": "yazisiz", "sinif": sinif["sinif"], "cikti": [], "sayim": {}, "sebep": [
                 "belge yalnız görsel taşıyor ve görselde okunabilir yazı yok. Program görüntüden yalnız yazı çıkarır; "
                 "görselde yüz, araç plakası, ev ya da kişi bulunabilir. Görseli elle kontrol edin."]}
+    if veri.get("govde_bos") and not (g and g["metinler"]):
+        return {"durum": "red", "sinif": sinif["sinif"], "cikti": [], "sebep": [
+            "belgede okunabilir yazı bulunamadı; boş temiz kopya üretilmedi. Belge boş değilse Office'te açıp yeniden "
+            "kaydedin (Farklı kaydet, .docx / .xlsx / .pptx), sonra bırakın."]}
     kismi = kismi + list(veri.get("eksik") or [])
     kirmizi_asil = None
     if sinif["sinif"] == "KIRMIZI":      # Excel, m.6 sütunu silinerek kurtarılıyor: kişisel veri belgesi gibi işlenir
@@ -3101,21 +3292,26 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
                      + (f" (kurum {n} kişi); " if n else "; ") +
                      "gerekmeyen sütun ve satırı belgeden çıkarın")
     if kisa in ("gorsel", "pdf"):
-        kesik = [str(i) for i, p in enumerate(veri["sayfalar"], 1) if p.get("kesildi") and p.get("guvenilir")]
+        kesik = [i for i, p in enumerate(veri["sayfalar"], 1) if p.get("kesildi") and p.get("guvenilir")]
         if kesik:
-            uyari.append(f"sayfa {', '.join(kesik[:5])}: okuma süresi doldu, sayfa eksik okunmuş olabilir; bilgisayar yoğun "
+            uyari.append(f"sayfa {_sayfa_listesi(kesik)}: okuma süresi doldu, sayfa eksik okunmuş olabilir; bilgisayar yoğun "
                          "değilken yeniden deneyin ya da temiz kopyayı asıl belgeyle karşılaştırın")
-        atlanan = [str(i) for i, p in enumerate(veri["sayfalar"], 1)
-                   if p.get("guvenilir") and p.get("kapsam", 1.0) < YG_KAPSAMA and str(i) not in kesik]
+        atlanan = [i for i, p in enumerate(veri["sayfalar"], 1)
+                   if p.get("guvenilir") and p.get("kapsam", 1.0) < YG_KAPSAMA and i not in kesik]
         if atlanan:
-            uyari.append(f"sayfa {', '.join(atlanan[:5])}"
-                         + (f" ve {len(atlanan) - 5} sayfa daha" if len(atlanan) > 5 else "")
-                         + ": sayfadaki yazının bir bölümü okunamadı (el yazısı, imza, kaşe ya da silik satır olabilir); "
+            uyari.append(f"sayfa {_sayfa_listesi(atlanan)}: sayfadaki yazının bir bölümü okunamadı (el yazısı, imza, kaşe ya da silik satır olabilir); "
                            "temiz kopyayı asıl belgeyle karşılaştırın")
-        ikinci = [str(i) for i, p in enumerate(veri["sayfalar"], 1) if p.get("ikinci") and p.get("guvenilir")]
+        resimli = [i for i, p in enumerate(veri["sayfalar"], 1)
+                   if p.get("artik_okunamadi") and not p.get("artik_agir") and p.get("gorsel_payi", 0) >= ARTIK_PAYI]
+        if resimli:
+            uyari.append(f"sayfa {_sayfa_listesi(resimli)}: sayfanın metni alındı, sayfadaki görüntünün yazısı okunamadı "
+                         "(fotoğraf, çizim ya da taranmış ek olabilir); temiz kopyayı asıl belgeyle karşılaştırın")
+        if _cv() is None and any(len(p["katman"].strip()) < 20 for p in veri["sayfalar"]):
+            uyari.append("görüntü işleme kitaplığı (OpenCV) yüklenemedi: okunmayan satır olup olmadığı ölçülemedi, temiz "
+                         "kopyayı asıl belgeyle karşılaştırın")
+        ikinci = [i for i, p in enumerate(veri["sayfalar"], 1) if p.get("ikinci") and p.get("guvenilir")]
         if ikinci:
-            uyari.append(f"sayfa {', '.join(ikinci[:5])}" + (f" ve {len(ikinci) - 5} sayfa daha" if len(ikinci) > 5 else "")
-                         + ": ikinci yazı tanıma motoruyla okundu; bu motor harfleri daha sık yanlış okur ve yanlış okunan "
+            uyari.append(f"sayfa {_sayfa_listesi(ikinci)}: ikinci yazı tanıma motoruyla okundu; bu motor harfleri daha sık yanlış okur ve yanlış okunan "
                            "ad maskelenmeyebilir. Temiz kopyayı asıl belgeyle satır satır karşılaştırın")
     uyari += list(veri.get("bilgi") or [])
     mk = ayar(sinif["sinif"]) if ayar else Maskeleyici(
@@ -3159,8 +3355,8 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
         # Taranmış sayfada imza bölümü var ama hiçbir ad maskelenmedi: el yazısı ad bozuk okunup kaçmış olabilir. Boş form
         # şablonu da böyle görünür; bu yüzden durdurmaz, uyarır (30.11.2026 izlem formu vakası)
         if kisa in ("gorsel", "pdf") and not mk.sayac.get("KİŞİ") and any(
-                K.imza_basligi_mi(x) for p in veri["sayfalar"] if len(p["katman"].strip()) < 20
-                for x in (p["ocr"] or "").splitlines()):
+                K.imza_basligi_mi(x) for p in veri["sayfalar"]
+                for x in (p.get("artik", "") if len(p["katman"].strip()) >= 20 else p["ocr"] or "").splitlines()):
             uyari.append("taranmış sayfada imza bölümü var ama hiçbir ad maskelenmedi: el yazısı ad yanlış okunup açık kalmış "
                          "olabilir. İmza bölümünü asıl belgeyle karşılaştırın")
         if kuru:                                              # deneme: geçici klasörle birlikte silinir
@@ -3268,6 +3464,38 @@ def _eyp_gecici_sil() -> None:
         shutil.rmtree(d, ignore_errors=True)
 
 
+atexit.register(_eyp_gecici_sil)      # arşiv, paket ve base64 aynı listeyi kullanır: kayıt tek yerde
+
+
+class Acilan(list):
+    """Açılan belgelerin yolları + notlar: işlenmeyen dosyaların bildirimi (sınır, desteklenmeyen tür). 22.12.2026:
+    300'den sonraki dosya, paketin tanınmayan eki ve klasördeki .doc hiçbir iz bırakmadan düşüyordu."""
+
+    def __init__(self, yollar=(), notlar=()):
+        super().__init__(yollar)
+        self.notlar = list(notlar)
+
+    def kat(self, diger) -> None:
+        self += diger
+        self.notlar += getattr(diger, "notlar", [])
+
+
+def _tur_dokumu(adlar) -> str:
+    """Yalnız uzantı ve sayı: dosya adı kişi adı taşıyabilir."""
+    s = Counter(Path(a).suffix.lower()[:8] or "uzantısız" for a in adlar)
+    return ", ".join(f"{u} {n}" for u, n in s.most_common(6)) + (" …" if len(s) > 6 else "")
+
+
+# e-Yazışma paketinin belge olmayan parçaları (üstveri, imza, zaman damgası): açılmaz, bildirilmez
+_PAKET_PARCASI = re.compile(r"(?i)\.(?:xml|rels|imz|p7s|p7m|cades|tsq|tsr|sig)$|(?:^|/)(?:imzalar?|ustveri|nihaiustveri|"
+                            r"paketozeti|nihaiozet|belgehedef|_rels)(?:/|$)")
+
+
+def _dosya_adi(ad: str) -> str:
+    """Windows'un kabul etmediği karakterler (başka sistemde yapılmış zip) çıkarılırken hata vermesin."""
+    return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", ad).rstrip(". ") or "_"
+
+
 ARSIVLER = (".eyp", ".zip")
 ARSIV_DERINLIK = 2          # zip içindeki zip bir kez daha açılır; daha derini açılmaz, "desteklenmeyen tür" olarak bildirilir
 
@@ -3294,39 +3522,46 @@ def eyp_ac(paket: Path, derinlik: int = 0) -> list:
     Zip (13.12.2026): içindeki her dosya (klasörler, gizli dosyalar ve __MACOSX artıkları hariç, en çok 300) kendi adı ve
     uzantısıyla çıkarılır; desteklenmeyen tür de çıkarılır ki isle() onu "desteklenmeyen tür" diye bildirsin, kullanıcı
     zipteki her dosyanın akıbetini görsün. Parolalı zip açılmaz."""
-    zip_mi = paket.suffix.lower() == ".zip"
+    zip_mi, notlar = paket.suffix.lower() == ".zip", []
     try:
         with zipfile.ZipFile(paket) as z:
             zip_siniri(z)
             if zip_mi:
                 belgeler = [i for i in z.infolist() if not i.is_dir() and not any(
-                    p.startswith(".") or p == "__MACOSX" for p in i.filename.replace("\\", "/").split("/"))][:KLASOR_SINIRI]
+                    p.startswith(".") or p == "__MACOSX" for p in i.filename.replace("\\", "/").split("/"))]
+                if len(belgeler) > KLASOR_SINIRI:
+                    notlar.append(f"zipte {len(belgeler)} dosya var, sınır {KLASOR_SINIRI}: {len(belgeler) - KLASOR_SINIRI} "
+                                  "dosya İŞLENMEDİ. Zip'i klasöre çıkarıp parça parça bırakın.")
+                    belgeler = belgeler[:KLASOR_SINIRI]
                 if any(i.flag_bits & 0x1 for i in belgeler):      # parolalı zip: içerik okunamaz, paket reddedilir
                     return [str(paket)]
             else:
                 belgeler = [i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith(EYP_BELGE)]
+                oteki = [i.filename for i in z.infolist() if not i.is_dir() and i not in belgeler
+                         and not _PAKET_PARCASI.search(i.filename.replace("\\", "/"))]
+                if oteki:
+                    notlar.append(f"e-Yazışma paketinde {len(oteki)} ek desteklenmeyen türde, İŞLENMEDİ: "
+                                  f"{_tur_dokumu(oteki)}. Eki EBYS'den ayrı indirip uygun biçimde kaydedin.")
             if not belgeler:
                 return [str(paket)]
-            if not _EYP_GECICI:
-                import atexit
-                atexit.register(_eyp_gecici_sil)
             hedef = Path(tempfile.mkdtemp(prefix="kvkk-eyp-"))
             _EYP_GECICI.append(hedef)
-            out = []
+            out = Acilan(notlar=notlar)
             for sira, i in enumerate(belgeler, 1):
                 if zip_mi:
-                    ic = Path(_zip_ic_ad(i))
+                    ic = Path(_dosya_adi(_zip_ic_ad(i)))
                     y = hedef / f"{paket.stem[:40]}__{sira:03d}_{ic.stem[:80]}{ic.suffix.lower()}"
                 else:
                     tur = "ustyazi" if i.filename.lower().startswith("ustyazi") else "ek"
                     y = hedef / f"{paket.stem}__{sira:02d}_{tur}{Path(i.filename).suffix.lower()}"
                 y.write_bytes(z.read(i))
                 if y.suffix in ARSIVLER and derinlik + 1 < ARSIV_DERINLIK:
-                    out += eyp_ac(y, derinlik + 1)
+                    out.kat(eyp_ac(y, derinlik + 1))
                 else:
                     out.append(str(y))
             return out
-    except (zipfile.BadZipFile, BuyukBelge, OSError, RuntimeError, NotImplementedError):
+    except (zipfile.BadZipFile, BuyukBelge, OSError, RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError,
+            EOFError, ValueError):
         return [str(paket)]
 
 
@@ -3366,7 +3601,7 @@ def b64_ac(dosya: Path) -> list:
         veri = dosya.read_bytes()
     except OSError:
         return []
-    out, hedef, toplam, konum, desen = [], None, 0, 0, re.compile(B64_BELGE)
+    out, hedef, toplam, konum, desen = Acilan(), None, 0, 0, re.compile(B64_BELGE)
     while (m := desen.search(veri, konum)):
         ham = _B64_OBEK.match(veri, m.start()).group(0)
         konum = m.start() + len(ham)                       # öbeğin içindeki imzalar yeniden sayılmaz
@@ -3380,30 +3615,40 @@ def b64_ac(dosya: Path) -> list:
             continue
         toplam += len(cozulen)
         if toplam > ZIP_TOPLAM or len(out) >= KLASOR_SINIRI:
+            out.notlar.append(f"dosyadaki base64 belgelerin ilk {len(out)} tanesi açıldı, kalanı İŞLENMEDİ (boyut ya da "
+                              f"{KLASOR_SINIRI} belge sınırı).")
             break
         if hedef is None:
             hedef = Path(tempfile.mkdtemp(prefix="kvkk-b64-"))
             _EYP_GECICI.append(hedef)
         y = hedef / f"{dosya.stem[:40]}__{len(out) + 1:03d}{_b64_tur(cozulen)}"
         y.write_bytes(cozulen)
-        out += eyp_ac(y) if y.suffix in ARSIVLER else [str(y)]
+        out.kat(eyp_ac(y) if y.suffix in ARSIVLER else [str(y)])
     return out
 
 
 def dosyalari_ac(yollar) -> list:
     """Klasör bırakıldıysa içindeki desteklenen dosyalar (alt klasörler dâhil, ada göre sıralı, en çok 300); dosya olduğu
     gibi kalır, e-Yazışma paketi (.eyp) ve zip içindeki belgelere açılır. Temiz belgeler klasörünün kendisi ve gizli
-    klasörler taranmaz."""
-    out = []
+    klasörler taranmaz. İşlenmeyen dosyalar dönen listenin notlar özelliğindedir."""
+    out = Acilan()
     for y in yollar:
         p = Path(y)
         if not p.is_dir():
-            out += eyp_ac(p) if p.suffix.lower() in ARSIVLER and p.is_file() else [y]
+            out.kat(eyp_ac(p) if p.suffix.lower() in ARSIVLER and p.is_file() else [y])
             continue
-        ic = sorted(f for f in p.rglob("*") if f.is_file() and (f.suffix.lower() in TURLER or f.suffix.lower() in ARSIVLER)
-                    and TEMIZ not in f.parents and not any(x.startswith(".") for x in f.relative_to(p).parts))
+        hepsi = sorted(f for f in p.rglob("*") if f.is_file() and TEMIZ not in f.parents
+                       and not any(x.startswith((".", "~$")) for x in f.relative_to(p).parts)
+                       and f.name.lower() not in ("thumbs.db", "desktop.ini"))
+        ic = [f for f in hepsi if f.suffix.lower() in TURLER or f.suffix.lower() in ARSIVLER]
+        if len(ic) < len(hepsi):
+            oteki = [f.name for f in hepsi if f not in set(ic)]
+            out.notlar.append(f"klasördeki {len(oteki)} dosya desteklenmeyen türde, İŞLENMEDİ: {_tur_dokumu(oteki)}.")
+        if len(ic) > KLASOR_SINIRI:
+            out.notlar.append(f"klasörde {len(ic)} belge var, sınır {KLASOR_SINIRI}: {len(ic) - KLASOR_SINIRI} belge "
+                              "İŞLENMEDİ. Klasörü parçalara bölün.")
         for f in ic[:KLASOR_SINIRI]:
-            out += eyp_ac(f) if f.suffix.lower() in ARSIVLER else [str(f)]
+            out.kat(eyp_ac(f) if f.suffix.lower() in ARSIVLER else [str(f)])
     return out
 
 
@@ -3809,7 +4054,16 @@ def _pencere_govde(ilk_dosyalar):
                 continue
             acik = []
             for f in parti:
-                acik += [("deneme", x) for x in dosyalari_ac([f[1]])] if isinstance(f, tuple) else dosyalari_ac([f])
+                yol = f[1] if isinstance(f, tuple) else f
+                try:
+                    acilan = dosyalari_ac([yol])
+                except Exception:           # açılamayan arşiv ya da klasör iş parçacığını düşürmez: isle() sebebini yazar
+                    acilan = [yol]
+                acik += [("deneme", x) for x in acilan] if isinstance(f, tuple) else acilan
+                if notlar := getattr(acilan, "notlar", None):
+                    sira += 1
+                    olay.put(("basla", f"s{sira}", yol, False))
+                    olay.put(("not", f"s{sira}", yol, {"durum": "red", "sebep": notlar}))
             olay.put(("toplam", len(acik)))
             for f in acik:
                 kuru, f = (True, f[1]) if isinstance(f, tuple) else (False, f)
@@ -3840,6 +4094,10 @@ def _pencere_govde(ilk_dosyalar):
                     tablo.see(iid)
                     durum.configure(text=f"{Path(f).name} {'deneniyor' if kuru else 'taranıyor'} "
                                          f"({sayac['biten'] + 1}/{sayac['toplam']}). OCR gerekirse sürebilir.")
+                elif o[0] == "not":         # işlenmeyen dosyaların bildirimi: belge sayısına girmez
+                    _, iid, f, r = o
+                    sonuclar[iid] = (f, r)
+                    tablo.item(iid, tags=("red",), values=(Path(f).name, "✖ İşlenmeyen dosya var", "işlenmedi"))
                 elif o[0] == "sonuc":
                     _, iid, f, r = o
                     sonuclar[iid] = (f, r)
@@ -4143,8 +4401,11 @@ def _pencere_govde(ilk_dosyalar):
         cikis_kutusu = tk.Text(cerceve, height=10, **kutu)
 
         def maskele():
-            r = metin_maskele(giris.get("1.0", "end-1c"))
-            cikis_kutusu.delete("1.0", "end")
+            cikis_kutusu.delete("1.0", "end")       # önce silinir: hata olursa önceki metnin sonucu kutuda kalmasın
+            try:
+                r = metin_maskele(giris.get("1.0", "end-1c"))
+            except Exception as e:
+                r = {"durum": "red", "sebep": [f"beklenmeyen hata: {e.__class__.__name__}"]}
             if r["durum"] == "kirmizi":
                 sonuc.configure(foreground=RENK["kirmizi"], text="KIRMIZI: maskeli metin üretilmedi, yapay zekâ "
                                 "aracına YAPIŞTIRMAYIN. Sebep: " + "; ".join(f"{k} ({d})" for k, d, _ in r["sebepler"]))
@@ -4193,13 +4454,14 @@ def _pencere_govde(ilk_dosyalar):
 
 
 def gecici_artiklari_temizle(yas_sn: int = 3600) -> int:
-    """Önceki çalışmadan kalan geçici klasörler (kvkk-tarama-*): program elektrik kesintisi ya da zorla kapatma ile
+    """Önceki çalışmadan kalan geçici klasörler (ara çıktı, açılan arşiv ve paket): program elektrik kesintisi ya da zorla kapatma ile
     düşerse TemporaryDirectory silinmez, maskeli ama denetimden geçmemiş ara çıktı %TEMP%'te kalır (22.11.2026 bağımsız
     denetim). Bir saatten eski olanlar silinir; o sırada çalışan başka bir pencerenin klasörüne dokunulmaz."""
     import shutil
     n, simdi = 0, time.time()
     try:
-        adaylar = list(Path(tempfile.gettempdir()).glob("kvkk-tarama-*"))
+        adaylar = [p for d in ("kvkk-tarama-*", "kvkk-eyp-*", "kvkk-b64-*", "kvm-mcp-*")
+                   for p in Path(tempfile.gettempdir()).glob(d)]
     except OSError:
         return 0
     for p in adaylar:
@@ -4283,11 +4545,22 @@ if __name__ == "__main__":
             print(f"UYARI: OCR kurulumu eksik, PDF görüntüsü ve fotoğraf okunamaz: {eksik}", file=sys.stderr)
         kod = 0
         rapor = "--rapor" in arg        # her belgenin altına dayanaklı döküm (ne maskelendi, hangi maddeye göre)
-        for f in dosyalari_ac([a for a in arg[1:] if a != "--rapor"]):
+        belgeler = Acilan()
+        for a in (x for x in arg[1:] if x != "--rapor"):
+            try:
+                belgeler.kat(dosyalari_ac([a]))
+            except Exception:           # açılamayan arşiv öteki belgeleri durdurmaz: isle() sebebini yazar
+                belgeler.append(a)
+        for satir in belgeler.notlar:
+            print("İŞLENMEYEN DOSYA · " + satir)
+            kod = 1
+        for f in belgeler:
             r = isle(f, cikis=hedef)
             gunluk_yaz(f, r)
             print(f"{r['durum'].upper()} · {r.get('sinif', '')} · {r.get('sayim') or {}} · "
                   + (", ".join(Path(c).name for c in r.get("cikti", [])) or "; ".join(r.get("sebep", []))))
+            for satir in [f"Eksik: {e}" for e in r.get("eksik") or []] + [f"Uyarı: {u}" for u in r.get("uyari") or []]:
+                print("   · " + satir)
             if rapor:
                 for satir in rapor_satirlari(r):
                     print("   · " + satir)

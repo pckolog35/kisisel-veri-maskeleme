@@ -1,5 +1,26 @@
 # Sürüm geçmişi
 
+### Sürüm 0.30.0 (22.12.2026)
+
+Deponun tamamı yeniden denetlendi; bulunan açıklar bu sürümde kapatıldı.
+
+- **Üzerinde metin bulunan taranmış sayfa da okunur.** Taranmış sayfanın altına e-imza notu ya da sayfa numarası eklenmişse program sayfayı metinli sayıyor, taramadaki yazıyı okumadan "tamam" diyebiliyordu; gizlilik damgası da böyle gözden kaçabiliyordu. Artık metnin arkasındaki görüntü de okunur, yazısı maskelenip "[Sayfadaki görüntünün yazısı]" başlığıyla temiz kopyaya eklenir. Okunamayan görüntü sayfa numarasıyla bildirilir; görüntü sayfanın yarısını kaplıyorsa ya da sayfada başka yeterli metin yoksa o sayfa okunamamış sayılır. Kapak fotoğrafı ve metinli sayfadaki küçük şekil belgeyi durdurmaz, yalnız uyarı verir. Çok sayıda ince şeride bölünmüş taramalar ve yazısı çizgiye çevrilmiş sayfalar da bu kapsamdadır.
+- **Araya konan görünmez harf.** Bir numaranın haneleri arasına beyaz renkle yazılmış harf numarayı tanınmaz kılıyordu; böyle harfler artık metinden çıkarılır.
+- **Word ve sunum.** İzlenen değişiklikte silinmiş paragraf işareti, paragrafı bölünmüş gösterip numaranın iki yarısını açık bırakabiliyordu. Sunumda etiketin altındaki satırda duran değer maskelenir. Paketin olağan dışı klasöründe duran görseller de okunur. "Strict Open XML" olarak kaydedilmiş Word belgesi okunur; içinde okunabilir yazı bulunmayan belge için boş kopya üretilmez.
+- **Excel ve CSV.** Eşittir işaretiyle başlayan yazı temiz kopyada formüle dönüşmez. Hesaplanmış değeri dosyada bulunmayan formüller bildirilir. Tek sütunlu CSV listesi, başlığı kişisel veri gösteriyorsa sütun olarak maskelenir.
+- **Bozuk kodlanmış Türkçe metin.** İki kez kodlanmış ("DoÄŸum Tarihi") ya da birkaç bozuk bayt taşıyan metin düzeltilerek okunur; önce bu metindeki ad ve etiketler tanınmıyordu.
+- **İşlenmeyen dosya sessiz kalmaz.** Klasör, zip ya da e-Yazışma paketinde sınırı aşan veya desteklenmeyen dosyalar pencerede ve komut satırında sayısı ve türüyle bildirilir. Bozuk paket ya da geçersiz dosya adı programı durdurmaz.
+- **Geçici dosyalar.** Paketlerden çıkarılan belgeler program beklenmedik biçimde kapansa da sonraki açılışta silinir.
+- **Görsel biçimi denetlenir.** Uzantısı görsel olan dosya yalnız içeriği gerçekten desteklenen bir görsel biçimiyse açılır.
+- **Mevzuat ve ihale metninde adı geçen kişi.** Bu tür metinlerde sağlık ya da ceza sözcükleri genel hüküm sayılıyor, metnin içine yazılmış kişisel sağlık bilgisi belgeyi durdurmuyordu. Aynı cümlede bir kişinin adı geçiyorsa belge artık KIRMIZI sayılır.
+- **Daha çok yazım tanınır.** Bitişik ya da yıldız, nokta, alt çizgi ile ayrılmış telefon ve kart numarası, "Tel.0532…", boşluklu ve bitişik doğum tarihi, alt satıra taşan IBAN, etiketli yabancı telefon, "[@]" ile gizlenmiş e-posta, kutulara tek tek yazılmış numara, "Ad-Soyad" ve "Kişi" gibi sütun başlıkları.
+- **Gizlilik damgası.** Harfleri aralıklı ("G İ Z L İ"), "T.C." ile başlayan ya da sayfa numarasıyla biten damga da belgeyi durdurur.
+- **Daha az gereksiz silme.** "Tel örgü", "çocuk parkı", "engelli rampası" gibi sütunlar silinmez; yazılım metnindeki "@Override" hesap adı sayılmaz.
+- **Eksik ad listesi bildirilir.** Program dosyalarından biri eksik ya da bozuksa belge işlenmez; önce adlar tanınmadan kopya üretiliyordu. Bazı uzun boşluklu metinlerde görülen yavaşlık giderildi.
+- **Yapay zekâ aracı kancası.** Kanca Grep aracını, komut ikamesini, joker karakterleri, uzantı değiştiren kopyalamayı, `a.csv.` ve `a.csv::$DATA` yazımlarını ve tırnaklı `@` anmalarını da durdurur. `git add`, `git status` ve `rm` artık gereksiz yere durmaz. Kanca çöker ya da süresi dolarsa araç çağrısı durur (süre aşımı için Claude Code 2.1.295 ya da üstü gerekir).
+- **Sabit sürümlü kurulum.** Eklentinin ilk kurulumu sürümü ve SHA-256 özeti sabit paketleri kurar; var olan eklenti ortamı ilk açılışta yenilenir. Bilinen güvenlik açıkları için Pillow 13.0.0'a geçildi. **En az Python 3.11 gerekir.**
+- **`maskeli_oku` sunucusu** bozuk istekte kapanmaz; araç tanımı yalnız okuyabildiği türleri sayar ve paketteki açılmayan ekleri bildirir.
+
 ### Sürüm 0.29.6 (21.12.2026)
 
 - **Taranmış sayfada atlanan satır tamamlanır.** Çizgili form ve sık yazılı sayfada yazı tanıma bazı satırları hiç okumayabiliyordu; okunan satırlar düzgün olduğu için sayfa tam sayılıyordu. Artık sayfadaki yazı bölgesinin ne kadarının okunduğu ölçülür; pay düşükse sayfa iki ayrı kipte yeniden okunur ve eksik satırlar yerine konur. Tam okunan sayfada ek okuma yapılmaz.

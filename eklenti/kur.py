@@ -1,17 +1,19 @@
 """
 Kişisel Veri Maskeleme eklentisinin ilk açılış kurulumu: maskeleme motorunun Python paketlerini eklentinin kendi klasörüne kurar
-- Kaynak: requirements.txt (yalnız çalışma bölümü; sınama paketleri kurulmaz) · Claude Code SessionStart kancası (baslat.sh kur)
+- Kaynak: eklenti/paketler.txt (sürümü ve SHA-256 özeti sabit paketler; sınama paketleri yoktur) · Claude Code SessionStart
+  kancası (baslat.sh kur)
 - Çıktı: $CLAUDE_PLUGIN_DATA/ortam (ayrı Python ortamı), durum.json, kurulum.log; ekrana yalnız kısa SessionStart iletisi
 - Kullanım: bash eklenti/baslat.sh kur   (Claude Code her oturum açılışında çağırır; kurulu ise sessiz geçer)
   Kurulumu kapatmak: KISISEL_VERI_MASKELEME_KURULUM=0 (paketleri kendiniz kurarsınız)
-Son güncelleme: 2026-12-07
+Son güncelleme: 2026-12-22
 
-Paketler PyPI'dan indirilir; maskelemenin kendisi ağ bağlantısı açmaz. Kurulum arka planda sürer, oturumu bekletmez.
+Paketler PyPI'dan indirilir; özeti paketler.txt ile tutmayan dosya kurulmaz. Maskelemenin kendisi ağ bağlantısı açmaz. Kurulum arka planda sürer, oturumu bekletmez.
 Bitene kadar kanca belgeleri yine durdurur, maskeli_oku "kurulum sürüyor" der: kapı hiçbir aşamada açık kalmaz.
 """
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -23,6 +25,9 @@ ORTAM = VERI / "ortam"
 DURUM = VERI / "durum.json"
 GUNLUK = VERI / "kurulum.log"
 KILIT = VERI / "kurulum.kilit"
+KILIT_DOSYASI = PROG / "eklenti" / "paketler.txt"
+PIP_SECENEK = ("--require-hashes", "--only-binary=:all:")
+EN_AZ_PYTHON = (3, 11)          # sabitlenen Pillow ve numpy sürümlerinin istediği alt sınır
 KILIT_OMRU = 30 * 60            # yarıda kalmış kurulum 30 dakika sonra yeniden denenir
 # maskeleme motorunun içe aktardığı modüller (requirements.txt çalışma bölümüyle aynı; sınama bunu denetler)
 MODULLER = ("pypdfium2", "PIL", "numpy", "cv2", "openpyxl", "docx", "lxml", "onnxruntime")
@@ -41,11 +46,33 @@ def gereksinimler() -> list:
 
 
 def gereksinim_ozeti() -> str:
-    return hashlib.sha256("\n".join(gereksinimler()).encode("utf-8")).hexdigest()[:16]
+    """Sabit paket listesinin özeti: liste değişince (güvenlik güncellemesi gibi) ortam yeniden kurulur."""
+    return hashlib.sha256(KILIT_DOSYASI.read_text(encoding="utf-8").encode("utf-8")).hexdigest()[:16]
 
 
 def ortam_python() -> Path:
     return ORTAM / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def ortam_guncel() -> bool:
+    """Eklentinin kendi ortamı bu sürümün paket listesiyle mi kuruldu."""
+    try:
+        return (ORTAM / "kurulan.txt").read_text(encoding="utf-8").strip() == gereksinim_ozeti()
+    except (OSError, ValueError):
+        return False
+
+
+def ortam_eski_python() -> bool:
+    """Ortam EN_AZ_PYTHON'dan eski bir Python ile mi açılmış (pyvenv.cfg'den; okunamıyorsa False)."""
+    try:
+        m = re.search(r"^version\S*\s*=\s*(\d+)\.(\d+)", (ORTAM / "pyvenv.cfg").read_text(encoding="utf-8"), re.M)
+    except (OSError, ValueError):
+        return False
+    return bool(m) and (int(m.group(1)), int(m.group(2))) < EN_AZ_PYTHON
+
+
+def elle_komut() -> str:
+    return f'"{sys.executable}" -m pip install {" ".join(PIP_SECENEK)} -r "{KILIT_DOSYASI}"'
 
 
 def paketler_var_mi(python) -> bool:
@@ -63,12 +90,12 @@ def paketler_var_mi(python) -> bool:
 
 
 def adaylar() -> list:
-    """Motoru çalıştırabilecek yorumlayıcılar, öncelik sırasıyla."""
+    """Motoru çalıştırabilecek yorumlayıcılar, öncelik sırasıyla. Eklentinin kendi ortamı yalnız güncelse adaydır."""
     liste = []
     elle = os.environ.get("KISISEL_VERI_MASKELEME_PYTHON")
     if elle:
         liste.append(Path(elle))
-    liste += [ortam_python(), Path(sys.executable)]
+    liste += ([ortam_python()] if ortam_guncel() else []) + [Path(sys.executable)]
     return [p for p in liste if p.is_file()]
 
 
@@ -114,18 +141,23 @@ def arka_plan_baslat() -> None:
                          stdout=g, stderr=g, close_fds=True, **secenek)
 
 
+class PythonEski(RuntimeError):
+    """Kurulumu başlatan Python sabit paketler için eski."""
+
+
 def kur() -> int:
     """Arka plan süreci: ortamı açar, paketleri kurar, sonucu durum.json'a yazar."""
     try:
         print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] kurulum başladı: {sys.executable}", flush=True)
-        if not ortam_python().is_file():
-            subprocess.run([sys.executable, "-m", "venv", str(ORTAM)], check=True)
-        istek = VERI / "gereksinim.txt"
-        istek.write_text("\n".join(gereksinimler()) + "\n", encoding="utf-8")
+        if sys.version_info < EN_AZ_PYTHON:
+            raise PythonEski(f"Python {EN_AZ_PYTHON[0]}.{EN_AZ_PYTHON[1]} ya da üstü gerekir")
+        if not ortam_python().is_file() or ortam_eski_python():
+            subprocess.run([sys.executable, "-m", "venv", "--clear", str(ORTAM)], check=True)
         subprocess.run([str(ortam_python()), "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
-                        "-r", str(istek)], check=True)
+                        *PIP_SECENEK, "-r", str(KILIT_DOSYASI)], check=True)
         if not paketler_var_mi(ortam_python()):
             raise RuntimeError("paketler kuruldu ama motor modülleri bulunamadı")
+        (ORTAM / "kurulan.txt").write_text(gereksinim_ozeti() + "\n", encoding="utf-8")
         durum_yaz(ortam_python())
         print("kurulum tamamlandı", flush=True)
         return 0
@@ -159,7 +191,7 @@ def oturum_acilisi() -> int:
         onceki = {}
     if os.environ.get("KISISEL_VERI_MASKELEME_KURULUM", "").strip() == "0":
         ileti("otomatik kurulum kapalı ve maskeleme paketleri bulunamadı. Belgeler açılmaz. Kurmak için: "
-              f'"{sys.executable}" -m pip install -r "{PROG / "requirements.txt"}"')
+              + elle_komut())
         return 0
     if onceki.get("hata") and onceki.get("ozet") == gereksinim_ozeti():
         ileti(f"önceki kurulum başarısız oldu ({onceki['hata']}), yeniden deneniyor. Ayrıntı: {GUNLUK}")

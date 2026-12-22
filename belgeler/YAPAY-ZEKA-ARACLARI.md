@@ -59,7 +59,7 @@ Depo aynı zamanda bir Claude Code eklentisidir. Kurulunca üç parça birlikte 
 | Parça | Ne yapar |
 |---|---|
 | `maskeli_oku` aracı (yerel MCP sunucusu, `eklenti/sunucu.py`) | Belgeyi bu bilgisayarda maskeler, Claude'a yalnız maskeli metni verir. KIRMIZI belgede metin vermez |
-| Kanca (`eklenti/kanca.py`) | Belge uzantılı dosyanın Read ile ya da kabuk komutuyla okunmasını durdurur, `maskeli_oku` aracına yönlendirir. İçinde base64 ile taşınan belge bulunan dosyayı da durdurur; base64 çözen komutu çalıştırmadan önce size sorar |
+| Kanca (`eklenti/kanca.py`) | Belge uzantılı dosyanın Read ile, tek dosya hedefli Grep ile ya da kabuk komutuyla okunmasını durdurur, `maskeli_oku` aracına yönlendirir. İçinde base64 ile taşınan belge bulunan dosyayı da durdurur; base64 çözen komutu çalıştırmadan önce size sorar |
 | Beceri (`skills/kisisel-veri-maskeleme`) | Claude'a belgeyi önce maskelemesini söyler |
 
 Kurulum:
@@ -69,19 +69,21 @@ Kurulum:
 /plugin install kisisel-veri-maskeleme@kisisel-veri-maskeleme
 ```
 
-Bilgisayarda Python 3.10 ya da üstü bulunmalıdır (Windows'ta python.org sürümü; Microsoft Store kısayolu Python sayılmaz).
+Bilgisayarda Python 3.11 ya da üstü bulunmalıdır (Windows'ta python.org sürümü; Microsoft Store kısayolu Python sayılmaz).
 Gereken paketleri eklenti kendisi kurar:
 
 | Durum | Ne olur |
 |---|---|
-| İlk oturum açılışı | Maskeleme paketleri (pypdfium2, Pillow, numpy, OpenCV, openpyxl, python-docx, lxml, onnxruntime) PyPI'dan indirilir, yalnız eklentinin veri klasöründeki ayrı bir Python ortamına kurulur. Arka planda birkaç dakika sürer, oturumu bekletmez |
+| İlk oturum açılışı | Maskeleme paketleri (pypdfium2, Pillow, numpy, OpenCV, openpyxl, python-docx, lxml, onnxruntime) PyPI'dan indirilir, yalnız eklentinin veri klasöründeki ayrı bir Python ortamına kurulur. Sürümler ve SHA-256 özetleri `eklenti/paketler.txt` dosyasında sabittir; özeti tutmayan dosya kurulmaz. Arka planda birkaç dakika sürer, oturumu bekletmez |
 | Kurulum sürerken | Kanca belgeyi yine durdurur; `maskeli_oku` "kurulum tamamlanmadı" der. Bitince araç yeniden çağrılır, yeniden başlatma gerekmez |
-| Paketler zaten kuruluysa | Hiçbir şey indirilmez |
+| Eklenti güncellenip paket listesi değişince | Eklentinin kendi ortamı yeni listeyle yeniden kurulur; bitene kadar yukarıdaki satır geçerlidir |
+| Paketler sizin Python'unuzda zaten kuruluysa | Hiçbir şey indirilmez; sürümlerini güncel tutmak size kalır |
 | Python bulunamazsa | Belge yine açılmaz; kanca ve oturum iletisi Python kurmayı söyler |
+| Kanca çöker ya da süresi (30 saniye) dolarsa | Araç çağrısı durur. Süre aşımında durması için Claude Code 2.1.295 ya da üstü gerekir (`onFailure: block`); eski sürüm süresi dolan kancayı yok sayar |
 | Kurulum başarısızsa | Sonraki oturumda yeniden denenir; ayrıntı veri klasöründeki `kurulum.log` dosyasındadır |
 
-Otomatik kurulumu istemiyorsanız `KISISEL_VERI_MASKELEME_KURULUM=0` tanımlayıp `pip install -r requirements.txt`
-komutunu kendiniz çalıştırın. Masaüstü paketini indirdiyseniz paketteki Python'u gösterebilirsiniz; o zaman hiçbir şey
+Otomatik kurulumu istemiyorsanız `KISISEL_VERI_MASKELEME_KURULUM=0` tanımlayıp eklenti klasöründe
+`python -m pip install --require-hashes --only-binary=:all: -r eklenti/paketler.txt` komutunu kendiniz çalıştırın. Masaüstü paketini indirdiyseniz paketteki Python'u gösterebilirsiniz; o zaman hiçbir şey
 indirilmez: `KISISEL_VERI_MASKELEME_PYTHON=C:\KVKK\program\python\python.exe`. Maskelemenin kendisi hiçbir aşamada ağ
 bağlantısı açmaz; ağ yalnız ilk kurulumda paket indirmek için kullanılır.
 
@@ -94,13 +96,22 @@ Bilinen sınırlar:
 - Kanca, `@belge.pdf` yazılı iletiyi durdurur ve ne yapılacağını söyler ([yukarıda](#ajan-iletinizi-durdurursa));
   sohbete sürüklenen dosyayı durduramaz. `@` anmasını tümden kapatmak için `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`
   ortam değişkenini tanımlayın.
+- **Klasör araması durdurulmaz.** Grep aracı bir belge dosyasını, yalnız belge türlerini seçen bir süzgeci (`*.csv`)
+  ya da belge türünü (`type: csv`) hedeflerse durur. Klasörün tamamında yapılan arama geçer ve CSV, e-posta, RTF gibi metin
+  biçimli belgelerden satır getirebilir; `grep -r`, `rg` ve `findstr /s` için de böyledir. Asıl belgeleri proje klasörünün
+  dışında tutun ya da klasörü izin ayarından kapatın.
+- Belgeyi okumadan yöneten komutlar geçer: `git add`, `git status`, `rm`, uzantıyı değiştirmeyen `cp` ve `mv`. Aynı komutta
+  komut ikamesi (`$(…)`, ters tırnak) ya da çıktı yönlendirmesi varsa bu istisna uygulanmaz ve komut durur. Yalnız belge
+  üreten komut da (`python uret.py --cikti rapor.xlsx`) durabilir; kanca okumayı yazmadan ayıramaz.
+- Bazı türler durdurulur ama `maskeli_oku` ile de okunamaz: ODT, ODS, RTF, e-posta (EML, MSG), eski Office dosyaları (DOC,
+  XLS, PPT), DOCM, XLSB, BMP, WEBP, GIF, HEIC. Dosyayı PDF ya da DOCX olarak kaydedip onu maskeletin.
 - Kanca bilinen okuma yollarını durdurur; her kabuk komutunu çözümleyemez. Kesin ayrım için asıl belgeler ayrı klasörde
   tutulur ve o klasör izin ayarından okumaya kapatılır.
 - Ek uzantı korumak için `KISISEL_VERI_MASKELEME_UZANTI=".txt;.md"` tanımlanabilir.
 
 ## Antigravity eklentisi
 
-Google, Gemini CLI'yi bireysel hesaplara kapattıktan sonra yerine Antigravity'yi (CLI, uygulama, IDE) koydu. Depo aynı zamanda bir Antigravity eklentisidir (bilgisayarda `git` ve Python 3.10 ya da üstü bulunmalıdır):
+Google, Gemini CLI'yi bireysel hesaplara kapattıktan sonra yerine Antigravity'yi (CLI, uygulama, IDE) koydu. Depo aynı zamanda bir Antigravity eklentisidir (bilgisayarda `git` ve Python 3.11 ya da üstü bulunmalıdır):
 
 ```
 agy plugin install https://github.com/pckolog35/kisisel-veri-maskeleme
@@ -136,7 +147,7 @@ gemini extensions install https://github.com/pckolog35/kisisel-veri-maskeleme
 | Bağlam dosyası (`GEMINI.md`) | Gemini'ye belgeyi önce maskelemesini söyler |
 
 İlke kuralları Gemini CLI'nin kendi ilke motorunda çalışır; Python kurulu olmasa da belge açılmaz. `maskeli_oku` aracı
-için Python 3.10 ya da üstü gerekir ve `python` komutuyla çalışmalıdır. Paketler aracın ilk açılışında kendiliğinden
+için Python 3.11 ya da üstü gerekir ve `python` komutuyla çalışmalıdır. Paketler aracın ilk açılışında kendiliğinden
 kurulur (Claude Code eklentisindeki tabloyla aynı); kurulum bitene kadar araç "kurulum tamamlanmadı" der.
 
 Bilinen sınırlar:
@@ -250,7 +261,7 @@ GitHub Copilot (`.vscode/mcp.json`; üst anahtar `servers`):
 ```
 
 Ayar dosyalarının yeri ve biçimi araçların kendi belgelerinden alınmıştır, araç sürümüyle değişebilir. `maskeli_oku`
-aracı Claude Code, Claude Desktop, Antigravity ve Gemini CLI ile sınanmıştır; öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
+aracı Claude Code, Antigravity ve Gemini CLI ile sınanmıştır; Claude Desktop'ın içinde ve öteki ajanlarda sınanmamıştır. Ajan aracı görmüyorsa belgeyi
 masaüstü programında maskeleyip ajana yalnız `maskeli` klasörünü açın.
 
 ## Komutlar
