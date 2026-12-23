@@ -97,6 +97,22 @@ def test_at_anmasi(ileti, adlar):
     assert bulunan == adlar if adlar is not None else bulunan
 
 
+@pytest.mark.parametrize("ileti, adlar", [
+    ("@C:/x/Yıl Sonu Sunumu.pptx", ["C:/x/Yıl Sonu Sunumu.pptx"]), ("bak @C:\\x\\a b.pdf'yi özetle", ["C:\\x\\a b.pdf"]),
+    ("@C:/x/a b.pdf @C:/x/c d.ppsx, bak", ["C:/x/a b.pdf", "C:/x/c d.ppsx"]), ("@C:/x/1. Bölüm.docx", ["C:/x/1. Bölüm.docx"]),
+    ("@C:/x/main.py ile rapor.pdf üret", []), ("@C:/x/src ile D:/y/rapor.pdf üret", []), ("@C:/x/ içindeki rapor.pdf", []),
+    ("@src/uygulama ile rapor.pdf üret", []), ("@C:/x/klasor bak\nrapor.pdf", []), ("@Explore rapor.pdf bul", []),
+])
+def test_at_anmasi_bosluklu_ad(ileti, adlar):
+    assert kanca.anilan_belgeler(ileti) == adlar
+
+
+def test_at_anmasi_bosluklu_goreli_ad_diskte(tmp_path):
+    (tmp_path / "Yıl Sonu.pdf").write_bytes(b"x")
+    assert kanca.anilan_belgeler("@Yıl Sonu.pdf özetle", str(tmp_path)) == ["Yıl Sonu.pdf"]
+    assert kanca.anilan_belgeler("@Yıl Başı.pdf özetle", str(tmp_path)) == []
+
+
 def test_at_anmasi_hazir_ileti():
     for ileti, hazir in (("@a.csv, özetle", "a.csv, özetle"), ("@'a b.csv' özetle", "'a b.csv' özetle"),
                          ("(@a.csv#L1-5) nedir", "(a.csv#L1-5) nedir")):

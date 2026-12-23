@@ -195,8 +195,9 @@ yapıştırmak yerine Excel ya da CSV dosyası olarak tarayın; dosyada sütunla
 
 ## El yazısı rakam ve tarih
 
-- İşaret yalnız biçimi bozuk değere konur. Yanlış ama düzgün okunan rakam ("20" yerine "30") işaretlenmez; el yazısı
-  tutar, miktar ve tarih her zaman asıl belgeden alınmalıdır.
+- Yanlış ama düzgün okunan rakam ("20" yerine "30") yalnız satırda miktar, birim fiyat ve tutar birlikte okunmuşsa ve
+  çarpım tutmuyorsa işaretlenir. Miktarı ya da birimi bozuk okunan satır, genel toplam ve tarih bu yolla denetlenmez;
+  el yazısı tutar, miktar ve tarih her zaman asıl belgeden alınmalıdır.
 - Fiyat yalnız fiyat başlığı okunan tabloda, sıra numarası ve miktarı okunan satırda denetlenir.
 - Aynı sayfaya yan yana dizilmiş fişlerin satırları birbirine karışabilir; tutarın önündeki yıldız "1" okunabilir.
 - Kaşenin altındaki ad, üstündeki başlık okunamamışsa ve ad da bozuk okunmuşsa açık kalabilir.

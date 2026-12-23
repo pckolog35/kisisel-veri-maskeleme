@@ -64,7 +64,7 @@ python_bul() {
     return 1
 }
 
-UZ='pdf|docx|doc|docm|xlsx|xlsm|xltx|xltm|xlsb|xls|pptx|ppt|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg|zip|eyp'
+UZ='pdf|docx|doc|docm|xlsx|xlsm|xltx|xltm|xlsb|xls|pptx|ppt|pptm|ppsx|ppsm|pps|potx|potm|dotx|dotm|xlt|odp|ots|ott|jfif|heif|avif|udf|odt|ods|rtf|csv|png|jpg|jpeg|tif|tiff|bmp|webp|gif|heic|eml|msg|zip|eyp'
 PYTHON_YOK="Kişisel Veri Maskeleme: bu bilgisayarda Python 3.11 ya da üstü bulunamadı, belge maskelenemiyor. Belge açılmadı. Python'u python.org'dan kurun (Microsoft Store sürümü değil) ve Claude Code'u yeniden başlatın; ya da masaüstü paketindeki program\\\\python\\\\python.exe yolunu KISISEL_VERI_MASKELEME_PYTHON ortam değişkenine yazın."
 
 # Python'suz kanca kararı: yalnız belge uzantısı geçen okuma ve @ anması durur
@@ -74,7 +74,7 @@ python_yok_kanca() {
     olay="$(printf '%s' "$girdi" | grep -o -E '"hook_event_name"[[:space:]]*:[[:space:]]*"[A-Za-z]+"' | head -n 1)"
     case "$olay" in
         *'"UserPromptSubmit"')
-            if printf '%s' "$girdi" | grep -q -i -E "@(\\\\\"[^\"]*|'[^']*|[^[:space:]]*)\\.($UZ)([^A-Za-z0-9_]|\$)"; then
+            if printf '%s' "$girdi" | grep -q -i -E "@(\\\\\"[^\"]*|'[^']*|[^[:space:]]*|[A-Za-z]:[/\\\\][^\"@]*)\\.($UZ)([^A-Za-z0-9_]|\$)"; then
                 printf '{"decision": "block", "reason": "%s"}\n' "$PYTHON_YOK"
             fi ;;
         *'"PreToolUse"')

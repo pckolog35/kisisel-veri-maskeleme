@@ -89,3 +89,23 @@ def test_isaret_yinelenmez_ve_ozetlenir():
     c = K.okunaksiz_isaretle(TABLO + "1 Priz 5 Adet ITO qF}S.\nTarih 712.2026")
     assert K.okunaksiz_isaretle(c) == c
     assert K.okunaksiz_ozeti(c) == "1 satırda rakam ve 1 yerde tarih okunaksız" and K.okunaksiz_ozeti("temiz") == ""
+
+
+@pytest.mark.parametrize("satir", ["GENEL TOPIAM 0.247%,50", "GENEL TOPLAM 0.247,50", "GENEL TOPLAM 6.24 7,50", "GENEL TOPLAM ©.24 7,50",
+                                   "2 Sıvı sabun 8 ade 210,00 1.6%0,00"])
+def test_el_yazisi_bozuk_tutar(satir):
+    assert _m(TABLO + satir).endswith("[rakam okunaksız]")
+
+
+@pytest.mark.parametrize("satir", ["3 Çöp torbası 40 adet 521,25 | 1.440,00", "2 Sıvı sabun 8 adet 21000 1.680,00", "4 Cam bezi 15 adet 88,90 1.233,50"])
+def test_carpimi_tutmayan_satir(satir):
+    c = _m(TABLO + satir)
+    assert c.endswith("[miktar x fiyat tutmuyor]") and K.okunaksiz_isaretle(c) == c
+    assert K.okunaksiz_ozeti(c) == "1 satırda miktar ile birim fiyatın çarpımı tutarı vermiyor"
+
+
+@pytest.mark.parametrize("satir", ["1 Kablo 30 Metre 45,00 1.350,00", "1 Kablo 1.000 adet 1,25 1.250,00", "1 Kablo 3 adet 33,333 100,00",
+                                   "1 Kablo 10 adet 100,00 1.200,00", "1 Kablo 12,5 m 10 TL 125 TL", "1 Kablo 5 adet 45.00 225.00",
+                                   "1 Kablo 5 adet 45,00", "1 Kablo 5 adet", "GENEL TOPLAM 6.247,50"])
+def test_carpimi_tutan_ya_da_eksik_satir(satir):
+    assert "[" not in _m(TABLO + satir)

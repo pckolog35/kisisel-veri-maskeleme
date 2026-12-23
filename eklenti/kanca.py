@@ -17,7 +17,8 @@ import sys
 
 UZANTILAR = {".pdf", ".docx", ".doc", ".docm", ".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".pptx", ".ppt", ".udf", ".odt", ".ods", ".rtf",
              ".csv", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif", ".heic", ".eml", ".msg",
-             ".zip", ".eyp"}
+             ".zip", ".eyp",
+             ".pptm", ".ppsx", ".ppsm", ".pps", ".potx", ".potm", ".dotx", ".dotm", ".xlt", ".odp", ".ots", ".ott", ".jfif", ".heif", ".avif"}
 # Zip ve e-Yazışma paketi (13.12.2026): içindeki belge "unzip -p", "tar -xO" ya da betikle ekrana basılabiliyordu. Klasöre
 # çıkarmak da durdurulur: çıkan .txt, .xml gibi listede olmayan dosyalar serbestçe okunurdu. maskeli_oku paketi açar.
 # Dosyanın içeriğini okumayan komutlar (ad, taşıma, kopya, klasör); zincirin her halkası bunlardan biri olmalı
@@ -275,11 +276,28 @@ def aranan_belgeler(giris: dict) -> list:
     return []
 
 
-def anilan_belgeler(ileti: str) -> list:
+def _bosluklu_yol(kalan: str, uz, cwd: str) -> str:
+    """Tırnaksız ve boşluklu @ yolu ("@C:/x/Bina Sunumu.pptx", 23.12.2026). Yolun nerede bittiği yazımdan anlaşılmaz: diskte
+    bulunan ad kesindir; bulunamıyorsa yalnız sürücüyle başlayan ve ilk parçası uzantısız yol belge sayılır."""
+    satir = re.split(r"[\r\n]|\s@", kalan, maxsplit=1)[0][:400]
+    adaylar = [satir[:m.end()] for m in uz.finditer(satir)]
+    for a in adaylar:
+        if os.path.isfile(_yerinde(a, cwd)):
+            return a
+    ilk = satir.split()[0] if satir.split() else ""
+    tam = re.match(r"[A-Za-z]:[\\/]|\\\\|/[a-zA-Z]/", ilk)
+    if not adaylar or not tam or ilk[-1] in "/\\" or re.search(r"\.[A-Za-z]\w{0,7}\W*$", ilk) or os.path.exists(_yerinde(ilk, cwd)):
+        return ""
+    # arada ikinci bir yol başlıyorsa ("@C:/x/src ile D:/y/rapor.pdf") belge ona aittir, anılan yola değil
+    return "" if re.search(r"\s(?:[A-Za-z]:)?[\\/]", adaylar[0]) else adaylar[0]
+
+
+def anilan_belgeler(ileti: str, cwd: str = "") -> list:
     """İletide @ ile anılan belge uzantılı dosyalar. @ ayraçtan ya da tırnaktan sonra da gelebilir; adın ardından gelen
     noktalama, satır aralığı (#L1-5) ve ek ('yi) ada sayılmaz. E-posta adresi (ornek@alan.pdf) anma değildir."""
     # uzantıdan sonra ad sürüyorsa (a.csv.txt, a.pdf-notlar, a.zip/oku.md) belge değildir
     uz = re.compile(r".*?\.(?:%s)(?![\w\\/]|[.\-]\w)" % _uz_secenek(), re.I | re.S)
+    son = re.compile(r"\.(?:%s)(?![\w\\/]|[.\-]\w)" % _uz_secenek(), re.I)
     belgeler = []
     for m in re.finditer(r"""(?<![\w.%+\-])@(?:"([^"]+)"|'([^']+)'|((?:\\\ |\S)+))""", ileti):
         ad = m.group(1) or m.group(2)
@@ -287,7 +305,8 @@ def anilan_belgeler(ileti: str) -> list:
             belgeler += [ad] if belge_mi(re.sub(r"#L[\d\-L]+$", "", ad)) else []
         else:
             b = uz.match(m.group(3))
-            belgeler += [b.group(0)] if b else []
+            b = b.group(0) if b else _bosluklu_yol(ileti[m.start(3):], son, cwd)
+            belgeler += [b] if b else []
     return belgeler
 
 
@@ -317,7 +336,7 @@ def karar(girdi: dict):
     """Kanca girdisine göre (stdout metni, çıkış kodu); geçişte (None, 0)."""
     olay = girdi.get("hook_event_name")
     if olay == "UserPromptSubmit":
-        belgeler = anilan_belgeler(girdi.get("prompt") or "")
+        belgeler = anilan_belgeler(girdi.get("prompt") or "", girdi.get("cwd") or "")
         if not belgeler:
             return None, 0
         neden = anma_iletisi(belgeler, girdi.get("prompt") or "")

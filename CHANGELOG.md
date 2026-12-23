@@ -1,5 +1,13 @@
 # Sürüm geçmişi
 
+### Sürüm 0.30.2 (23.12.2026)
+
+- **Ücret ve tazminat ödemesi listesi.** Tek satırlık ücret, maaş ya da tazminat ödeme listesi bordro sayılmıyor, kurum personelinin adı tutarın yanında açık kalabiliyordu. Böyle belgeler artık SARI sayılır ve personel adları da maskelenir.
+- **Elle yazılmış fiyatlarda daha çok hata yakalanır.** "0.247,50" ya da "6.24 7,50" gibi bozuk toplamlar "[rakam okunaksız]" ile işaretlenir. Miktar ile birim fiyatın çarpımı satırdaki tutarı vermiyorsa satırın sonuna "[miktar x fiyat tutmuyor]" yazılır; okuma da belge de yanlış olabilir, değer asıl belgeden alınmalıdır.
+- **Yapay zekâ aracı kancasında boşluklu ad.** İletiye `@` ile tırnaksız eklenen, adında boşluk bulunan belge ("@C:/Belgeler/Yıl Sonu Sunumu.pptx") tanınmıyor, ileti durmuyordu.
+- **Kancada yeni uzantılar.** Makrolu ve gösteri biçimindeki sunumlar, Office şablonları, OpenDocument sunumu ile `.jfif`, `.heif`, `.avif` görsellerinin doğrudan okunması da durdurulur.
+- **Soyadı sıradan bir sözcük olan personel.** Personel listesindeki tam ad, soyadı ya da adı sözlükte geçen bir sözcük olduğunda kişi sayılmıyor, açık kalabiliyordu. Listedeki tam ad artık her durumda tanınır.
+
 ### Sürüm 0.30.1 (23.12.2026)
 
 - **Okunaksız fiyat ve tarih işaretlenir.** Elle doldurulmuş formda matbu yazı düzgün, el yazısı fiyat bozuk okunuyor, sayfa yine de sorunsuz görünüyordu. Fiyat tablosunda okunamayan satırın sonuna "[rakam okunaksız]", günü ve ayı bitişik ya da yılı bozuk okunmuş tarihin yanına "[tarih okunaksız]" yazılır; program ayrıca sayfa numarasıyla uyarır. Değer tahmin edilmez ve silinmez.

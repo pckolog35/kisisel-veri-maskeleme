@@ -1441,6 +1441,17 @@ def _kurum_kisileri():
     return tuple(kisiler)
 
 
+@lru_cache(maxsize=4)
+def _tam_adlar(kisiler: tuple) -> dict:
+    """Personel listesindeki tam adlar: {ilk sözcük: [katlanmış sözcük demeti]}."""
+    out = {}
+    for ad_soyad, _ in kisiler:
+        d = tuple(katla(m.group(0)) for m in _SOZCUK.finditer(ad_soyad))
+        if len(d) >= 2:
+            out.setdefault(d[0], []).append(d)
+    return out
+
+
 # Kurum dışı kişiyi gösteren bağlam (adaş, 12.11.2026): ad kurum personeliyle aynı olsa da hemen önünde dış rol ("köy
 # muhtarı", "şikâyetçi", "yüklenici firma yetkilisi", "… Ltd. Şti. adına") ya da ardında "isimli vatandaş" varsa kurum
 # kişisi sayılmaz, ad maskelenir. Yanlış eşleşmenin bedeli bir personel adının fazladan maskelenmesidir.
@@ -3180,6 +3191,15 @@ def ad_araliklari(metin: str, kurum_haric: bool = False, firma_haric: bool = Fal
                 and katla(t) not in YER_KURUM and (katla(t) not in _sozcukler() or katla(t) in soyadlar) \
                 and metin[s[i - 1].end():s[i].start()].strip(" \t") == "":
             isaret[i] = True
+    # listedeki tam ad: soyadı ya da adı sıradan bir sözcük olsa da kişidir (23.12.2026); soyadı büyük harfle yazılı olmalı
+    tam_adlar = _tam_adlar(_personel())
+    for i, m in enumerate(s if tam_adlar else ()):
+        for demet in tam_adlar.get(katla(m.group(0)), ()):
+            par = s[i:i + len(demet)]
+            if len(par) == len(demet) and par[-1].group(0).isupper() and all(
+                    p.group(0)[:1].isupper() and katla(p.group(0)) == d for p, d in zip(par, demet)) and all(
+                    metin[a.end():b.start()].strip(" \t") == "" for a, b in zip(par, par[1:])):
+                isaret[i:i + len(demet)] = [True] * len(demet)
     zorunlu = []               # belge içi yayılımla işaretlenen sözcüklerin başlangıçları
     if yayilan and (yayilan[0] or yayilan[1]):
         cok, tek = yayilan
@@ -3683,6 +3703,36 @@ SARI_KURALLAR = [   # maskelenerek geçer; kişi adları da varsayılan olarak m
     ("kimlik belgesi", r"nufus\s+cuzdani|kimlik\s+karti|pasaport|surucu\s+belgesi|ehliyet|ikametgah"),
     ("kişi listesi", r"ad[ıi]?\s+soyad[ıi]|adi\s+soyadi|personel\s+listesi|katilimci\s+listesi|imza\s+listesi"),
 ]
+# Kişiye yapılan ücret ödemesinin belgesi (23.12.2026): tek satırlık taranmış tazminat listesinde "bordro" ya da "adı
+# soyadı" sözcüğü geçmediği için belge YEŞİL sayılıyor, personel adı aylık tutarların yanında açık kalıyordu.
+_UCRET_KALEMI = (r"(?:maas|ucret|ikramiye|huzur\s+hakki|ek\s+odeme|ek\s+ders|fazla\s+(?:mesai|calisma)|(?:kidem|ihbar|proje|arazi|makam"
+                 r"|temsil|gorev|ozel\s+hizmet|is\s+guclugu|yabanci\s+dil|denetim)\s+tazminat)[a-z]{0,9}")
+# başlık satırı: "BÜYÜK PROJE TAZMİNATI ÖDEME LİSTESİ", "Fazla Mesai Ücreti Çizelgesi"
+_UCRET_BASLIGI = re.compile(rf"(?m)^[^\n.;]{{0,60}}(?<![a-z]){_UCRET_KALEMI}[^\n.;:]{{0,40}}(?<![a-z])(?:liste|cetvel|cizelge|bordro|pusula"
+                            r"|icmal|tahakkuk)[a-z]{0,6}[^\n.;:]{0,25}$")
+# sütun başlığı: kişi sütunu ile ücret sütunu aynı satırda ("Unvanı … Brüt Ücret … Net Ödenen")
+_UCRET_SUTUNU = re.compile(rf"(?m)^(?=[^\n]*(?:ad[ıi]?\s*soyad|unvan|personel))(?=[^\n]*(?<![a-z]){_UCRET_KALEMI})[^\n.;]{{8,160}}$")
+# ödeme cümlesi: "proje tazminatının ödenmesi", "fazla mesai ücreti ödemesi", "maaş ödemesi"
+_UCRET_ODEMESI = re.compile(rf"(?<![a-z]){_UCRET_KALEMI}\s+(?:[a-z0-9/.-]+\s+){{0,5}}ode(?:me|ne|nm|mes)[a-z]*")
+_UCRET_DISI = re.compile(r"asgari\s+ucret|ucretsiz|ucret\s+tarife|(?:hizmet|danismanlik|abonelik|kullanim|lisans|kargo|noter|katilim|egitim"
+                         r"|bakim|muayene|sigorta|vekalet|avukatlik|park|otopark|gecis|kopru|otoyol|giris|bilet|uyelik|islem|servis)\s+ucret[a-z]*|yuklenici")
+_TUTARLI = re.compile(r"(?<![\d.,])\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)")
+UCRET_TUTAR_UZAKLIGI = 1500   # karakter: listenin ilk tutarı başlıktan en çok bu kadar sonra gelir
+UCRET_YAZI_SINIRI = 6000      # karakter: ödeme cümlesi yalnız kısa yazıda sinyaldir; sözleşme ve şartname kural olarak anar
+
+
+def ucret_belgesi(metin: str) -> bool:
+    """Metin kişiye yapılan ücret, tazminat ya da fazla mesai ödemesinin belgesi mi (bordro, ödeme listesi, talimat, talep
+    yazısı)? Böyle belgede personelin adı da maskelenir. Sözleşme, şartname ve firma ücreti ("hizmet ücreti") sayılmaz."""
+    kat = katla(metin or "")
+    duz = _UCRET_DISI.sub(" ", kat)
+    # tutar başlığın yakınında aranır: uzun rehber ve kanunda geçen "personelin ücreti" satırı liste başlığı değildir
+    if any(_TUTARLI.search(duz, max(0, m.start() - 300), m.end() + UCRET_TUTAR_UZAKLIGI)
+           for rx in (_UCRET_BASLIGI, _UCRET_SUTUNU) for m in rx.finditer(duz)):
+        return True
+    return len(kat) <= UCRET_YAZI_SINIRI and bool(_UCRET_ODEMESI.search(duz))
+
+
 _KIRMIZI_RX = [(k, d, dy, re.compile(o), bh) for k, d, dy, o, bh in KIRMIZI_KURALLAR]
 _SARI_RX = [(k, re.compile(o)) for k, o in SARI_KURALLAR]
 
@@ -3830,12 +3880,16 @@ def ocr_yon_supheli(metin: str) -> bool:
 # yazısı fiyat "7 SO A 2 SO" olur; sayfa bütün olarak güvenilir sayıldığı için uyarı çıkmıyordu. Değer tahmin edilmez ve
 # silinmez, yanına işaret konur.
 OKUNAKSIZ_RAKAM, OKUNAKSIZ_TARIH = "[rakam okunaksız]", "[tarih okunaksız]"
-_BIRIM = r"(?:metre|mt|m2|m3|m|adet|ad|kg|gr|lt|litre|paket|pk|kutu|takim|tk|rulo|top|set|ton|saat|gun|ay|kisi|cift)"
+# düzgün görünen ama yanlış okunan rakam: belge de yanlış olabilir, bu yüzden "okunaksız" denmez
+CARPIM_TUTMUYOR = "[miktar x fiyat tutmuyor]"
+_BIRIM = r"(?:metre|mt|m2|m3|m|adet|ade|ad|kg|gr|lt|litre|paket|pk|kutu|takim|tk|rulo|top|set|ton|saat|gun|ay|kisi|cift)"
 _MIKTAR = re.compile(r"(?<![a-z0-9])(?:\d[\d.,]*[ \t|]*" + _BIRIM + r"|" + _BIRIM + r"[ \t|]+\d[\d.,]*)(?![a-z0-9])\.?")
-_TUTAR = re.compile(r"[₺]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,4}|\.\d{1,2})?(?:tl|₺)?")
+_TUTAR = re.compile(r"[₺]?(?:(?!0)\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,4}|\.\d{1,2})?(?:tl|₺)?")
 _PARA_SOZU = frozenset("tl ₺ try kdv haric dahil + - – — = : x * / | yok".split())
+# "6.247,50" ikiye bölünmüş okunmuş: "6.24 7,50"
+_BOLUNMUS_TUTAR = re.compile(r"\.\d{1,2}[ \t]+\d{1,2},\d{2}(?!\d)")
 _FIYAT_BASLIGI = re.compile(r"birim[ \t]*fiyat|tutar|toplam")
-_TOPLAM_SATIRI = re.compile(r"[ \t|]*(?:genel[ \t]+|ara[ \t]+)?toplam(?:[ \t]+(?:tutar|bedel|fiyat)[a-z]*)?(?![a-z])[ \t:|]*")
+_TOPLAM_SATIRI = re.compile(r"[ \t|]*(?:genel[ \t]+|ara[ \t]+)?top[li1]am(?:[ \t]+(?:tutar|bedel|fiyat)[a-z]*)?(?![a-z])[ \t:|]*")
 _BITISIK_TARIH = re.compile(r"(?<![\d.,/-])(\d{3,4})\.(20[2-4]\d)(?![\d.,/-])")
 # eğik çizgi 7 okunmuş: "1371272026" (yazar kasa fişi). Vergi numarası da 10 hanelidir; vergi satırında aranmaz
 _YEDILI_TARIH = re.compile(r"(?<![\d.,/-])(?!\d{1,2}[./]\d{2}[./])(?:0[1-9]|[12]\d|3[01])[7/.](?:0[1-9]|1[0-2])[7/.]20[2-4]\d(?![\d.,/-])")
@@ -3859,13 +3913,34 @@ def _okunaksiz_tutar(kuyruk: str, beklenen: int) -> bool:
     return (len(temiz) - tek_hane < beklenen) and (bool(bozuk) or tek_hane >= 2)
 
 
+def _sayi_okumalari(k: str) -> set[float]:
+    """"1.440" bin dört yüz kırk da bir virgül kırk dört de olabilir: yazımın verebileceği bütün değerler."""
+    k = re.sub(r"tl|₺", "", k).strip(".,")
+    if not re.fullmatch(r"\d+(?:[.,]\d+)*", k):
+        return set()
+    if "," in k:
+        return {float(k.replace(".", "").replace(",", "."))} if k.count(",") == 1 else set()
+    d = {float(k.replace(".", ""))} if re.fullmatch(r"\d+|\d{1,3}(?:\.\d{3})+", k) else set()
+    return d | ({float(k)} if k.count(".") == 1 else set())
+
+
+def _carpim_tutmuyor(miktar: str, kuyruk: str) -> bool:
+    """Satırda miktardan sonra yalnız birim fiyat ve tutar varken çarpım tutmuyor mu? KDV'nin tutara eklenmiş hâli kabul edilir."""
+    ps = [k for p in re.split(r"[ \t|]+", kuyruk) if (k := katla(p.strip("()[]"))) and k not in _PARA_SOZU]
+    if len(ps) != 2 or not all(_TUTAR.fullmatch(p) for p in ps):
+        return False
+    m, b, t = (_sayi_okumalari(x) for x in (re.search(r"\d[\d.,]*", miktar).group(0), *ps))
+    return bool(m and b and t) and not any(
+        abs(x * y * kdv - z) <= 0.006 * x * kdv + 0.02 for x in m for y in b for z in t for kdv in (1, 1.01, 1.1, 1.2))
+
+
 def okunaksiz_isaretle(metin: str) -> str:
     """OCR metninde okunaksız fiyat satırının sonuna ve belirsiz tarihin yanına işaret koyar; metnin kendisini değiştirmez.
     Fiyat yalnız fiyat başlığı taşıyan tablonun kalem ve toplam satırlarında aranır. İki kez çağrılırsa işaret yinelenmez."""
     cikti, beklenen, kalan = [], 0, 0
     for satir in metin.split("\n"):
         kat = katla_esit(satir)
-        if OKUNAKSIZ_RAKAM in satir or OKUNAKSIZ_TARIH in satir:
+        if OKUNAKSIZ_RAKAM in satir or OKUNAKSIZ_TARIH in satir or CARPIM_TUTMUYOR in satir:
             cikti.append(satir)
             continue
         toplam = _TOPLAM_SATIRI.match(kat)
@@ -3875,13 +3950,16 @@ def okunaksiz_isaretle(metin: str) -> str:
                 beklenen, kalan = (2 if fiyat and re.search(r"tutar|toplam", kat) else 1), 60
         elif kalan:
             kalan -= 1
-            kuyruk, n = None, beklenen
+            kuyruk, n, miktar = None, beklenen, ""
             if toplam:
                 kuyruk, n = kat[toplam.end():], 1
             elif re.match(r"[ \t|]*\d{1,3}[ \t.)|-]", kat) and (ms := list(_MIKTAR.finditer(kat))):
-                kuyruk = kat[ms[-1].end():]
-            if kuyruk is not None and _okunaksiz_tutar(satir[len(satir) - len(kuyruk):], n):
+                kuyruk, miktar = kat[ms[-1].end():], ms[-1].group(0)
+            if kuyruk is not None and (_okunaksiz_tutar(satir[len(satir) - len(kuyruk):], n)
+                                       or toplam and _BOLUNMUS_TUTAR.search(kuyruk)):
                 satir = satir.rstrip() + " " + OKUNAKSIZ_RAKAM
+            elif miktar and n == 2 and _carpim_tutmuyor(miktar, kuyruk):
+                satir = satir.rstrip() + " " + CARPIM_TUTMUYOR
         yeni = _BITISIK_TARIH.sub(lambda m: m.group(0) + (" " + OKUNAKSIZ_TARIH if _bitisik_gun_ay(m.group(1)) else ""), satir)
         if yeni == satir and not re.search(r"vergi|vkn|v\.?[ \t]?d\b|tckn|iban|(?<![a-z])no(?![a-z])", kat):
             yeni = _YEDILI_TARIH.sub(lambda m: m.group(0) + " " + OKUNAKSIZ_TARIH, satir)
@@ -3894,8 +3972,9 @@ def okunaksiz_isaretle(metin: str) -> str:
 
 def okunaksiz_ozeti(metin: str) -> str:
     """İşaretlenmiş metnin uyarı cümlesi; işaret yoksa boş."""
-    r, t = metin.count(OKUNAKSIZ_RAKAM), metin.count(OKUNAKSIZ_TARIH)
-    return " ve ".join(([f"{r} satırda rakam"] if r else []) + ([f"{t} yerde tarih"] if t else [])) + (" okunaksız" if r or t else "")
+    r, t, c = metin.count(OKUNAKSIZ_RAKAM), metin.count(OKUNAKSIZ_TARIH), metin.count(CARPIM_TUTMUYOR)
+    o = " ve ".join(([f"{r} satırda rakam"] if r else []) + ([f"{t} yerde tarih"] if t else [])) + (" okunaksız" if r or t else "")
+    return ", ".join(([o] if o else []) + ([f"{c} satırda miktar ile birim fiyatın çarpımı tutarı vermiyor"] if c else []))
 
 
 def ocr_guvenilir(metin: str) -> bool:
@@ -4168,6 +4247,8 @@ def siniflandir(metin: str, dosya_adi: str = "") -> dict:
         return {"sinif": "YEŞİL", "sebepler": [("mevzuat metni", "KVKK m.4/2-ç", "madde başlıkları")]}
     kat = katla(hepsi)
     sari = [(k, SARI_DAYANAK, katla(m.group(0))[:40]) for k, rx in _SARI_RX if (m := rx.search(kat))]
+    if not any(k == "bordro/maaş" for k, _, _ in sari) and ucret_belgesi(metin):
+        sari.append(("bordro/maaş", SARI_DAYANAK, "ücret ya da tazminat ödemesi"))
     return {"sinif": "SARI" if sari else "YEŞİL", "sebepler": sari}
 
 
