@@ -85,7 +85,7 @@ os.environ.setdefault("OMP_THREAD_LIMIT", "1")
 
 from PIL import Image  # noqa: E402
 
-SURUM = "0.30.0"
+SURUM = "0.30.1"
 UYARI = "Kişisel Verileri Koruma Kurumu ile ilgisi yoktur; tek başına KVKK uyumu sağlamaz."
 PROGRAM = Path(__file__).resolve()
 sys.path.insert(0, str(PROGRAM.parent))
@@ -300,7 +300,10 @@ class Maskeleyici:
                                                       self._devam)]
             # OCR'lı imza bloğu: bozuk okunmuş el yazısı ad, ad listesine dayanmadan bağlamdan maskelenir (30.11.2026)
             if ocr:
-                araliklar += [(b, e, "KİŞİ", s[b:e]) for b, e in K.imza_blogu_araliklari(s) + K.ocr_ad_etiketi_araliklari(s, self.firma_kalsin)
+                kase_adresi = []
+                blok = K.imza_blogu_araliklari(s, firma_haric=self.firma_kalsin, adres=kase_adresi)
+                araliklar += [(b, e, "ADRES", s[b:e]) for b, e in kase_adresi]
+                araliklar += [(b, e, "KİŞİ", s[b:e]) for b, e in blok + K.ocr_ad_etiketi_araliklari(s, self.firma_kalsin)
                               if not (kurum and K.kurum_kisisi_mi(s, b, e))]
             # tireli çift soyadın ikinci parçası ("Çağla ŞİMŞEK-YILDIZ") adla birlikte gider (26.11.2026 deneme)
             araliklar = [(b, _tireli_soyad(s, e), t, d) if t == "KİŞİ" else (b, e, t, d) for b, e, t, d in araliklar]
@@ -431,7 +434,7 @@ class Maskeleyici:
             if satir.strip():
                 onceki = satir
         self._devam = None
-        return "\n".join(cikti)
+        return K.okunaksiz_isaretle("\n".join(cikti)) if ocr else "\n".join(cikti)
 
     def json(self, obj):
         """JSON ağacındaki her metin değerini maskeler (ödeme kaydı gibi JSON çıktılar için)."""
@@ -3309,6 +3312,10 @@ def _isle(kaynak, cikis: Path = None, kuru: bool = False, ayar=None, duzelt=None
         if _cv() is None and any(len(p["katman"].strip()) < 20 for p in veri["sayfalar"]):
             uyari.append("görüntü işleme kitaplığı (OpenCV) yüklenemedi: okunmayan satır olup olmadığı ölçülemedi, temiz "
                          "kopyayı asıl belgeyle karşılaştırın")
+        for i, p in enumerate(veri["sayfalar"], 1):
+            ozet = K.okunaksiz_ozeti(K.okunaksiz_isaretle(p.get("ocr") or p.get("artik") or "")) if p.get("guvenilir") else ""
+            if ozet:
+                uyari.append(f"sayfa {i}: {ozet} (el yazısı olabilir); temiz kopyada işaretlendi, değeri asıl belgeden alın")
         ikinci = [i for i, p in enumerate(veri["sayfalar"], 1) if p.get("ikinci") and p.get("guvenilir")]
         if ikinci:
             uyari.append(f"sayfa {_sayfa_listesi(ikinci)}: ikinci yazı tanıma motoruyla okundu; bu motor harfleri daha sık yanlış okur ve yanlış okunan "

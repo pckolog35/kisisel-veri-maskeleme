@@ -2895,7 +2895,7 @@ _IMZA_GUCLU = frozenset("""denetimci denetci denetmen yetkili yetkilisi imza imz
     muhakkik soyadi soyad tasdik""".split())
 _IMZA_ZAYIF = frozenset("""kurum kurulus kurumu adi ad adina ve unvan unvani gorevi gorev tarih kontrol teslim eden alan uye uyesi
     baskan baskani komisyon sorumlu sorumlusu ziyaret edilen birim birimi muayene kabul mudur muduru mudurlugu sef sefi
-    sube heyet personel personeli""".split())
+    sube heyet personel personeli kase kasesi kage muhur muhuru isim ticaret firma istekli yuklenici teklif veren""".split())
 _IMZA_KORU = _IMZA_GUCLU | _IMZA_ZAYIF | frozenset("""uzman uzmani yardimcisi koordinator koordinatoru memur memuru
     muhendis muhendisi mimar tekniker teknisyen sekreter sekreteri hemsire hekim doktor dr uzm av muh prof doc il ilce
     saglik egitim milli mudurlugu baskanligi valiligi belediye belediyesi daire dairesi genel bolge bolgesi idare
@@ -2938,7 +2938,9 @@ def imza_basligi_mi(satir: str) -> bool:
 
 # OCR'lı form satırında yan yana ad alanları ("Adı Soyadı AD SOYAD Adı Soyadı AD SOYAD"): iki nokta okunmamış, etiket ya da
 # ad bozuk okunmuş olabilir; değer ad listesine bakılmadan etiketten sonraki sözcüklerden alınır (21.12.2026)
-_OCR_AD_ETIKETI = re.compile(r"(?<![a-z0-9])ad[i1l]?[ \t]*(?:ve[ \t]*)?soyad[i1l]?(?![a-z0-9])[^\w\n]{0,8}")
+# "Ad – Soyad / Unvan (Kaşe)" tek etikettir: ardındaki unvan ve kaşe sözcüğü atlanır (23.12.2026)
+_OCR_AD_ETIKETI = re.compile(r"(?<![a-z0-9])ad[i1l]?[ \t]*(?:ve[ \t]*|[-–—/][ \t]*)?soyad[i1l]?(?![a-z0-9])"
+                             r"(?:[ \t]*/[ \t]*(?:ticaret[ \t]+)?unvan[i1l]?(?![a-z0-9]))?(?:[ \t]*\([ \t]*ka[sg]e[^)\n]{0,12}\))?[^\w\n]{0,8}")
 _OCR_ALAN_SONU = frozenset("adi adl ad1 ad soyadi soyad1 soyadl soyad unvani unvan gorevi gorev imza imzasi tarih tarihi birimi birim tc "
                            "kimlik sicil no telefon tel adresi adres kurumu kurum firma eposta baba ana anne dogum".split())
 
@@ -2967,11 +2969,22 @@ def ocr_ad_etiketi_araliklari(metin: str, firma_haric: bool = False) -> list:
     return ar
 
 
-def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3) -> list:
+# Kaşe satırında vergi dairesi, telefon ve sicil bilgisi: adres buraya kadar uzanır, daire adı kişi sayılmaz
+_KASE_ALANI = re.compile(r"(?<![a-z0-9])(?:v\.[ \t]?d\b|vd\.|vergi|vkn|v\.?[ \t]?no|tel\b|telefon|gsm|cep\b|faks|tic\.?[ \t]*sic|mersis|e-?posta|e-?mail|www)")
+_KASE_UNVANI = re.compile(r"(?<![a-z])(?:insaat|ltd|sti|sirketi|a\.?s|tic|ticaret|san|sanayi|gida|nakliyat|turizm|otomotiv|elektrik|elektronik"
+                          r"|muhendislik|mimarlik|matbaa|kirtasiye|enerji|petrol|hirdavat|market)\.?[ \t]*$")
+_VERGI_DAIRESI = re.compile(r"[ \t]*(?:v\.[ \t]?d\b|vd\.|vergi[ \t]+d)")
+_KASE_ADRES = re.compile(r"(?<![a-z0-9])(?:" + _ADRES_GUCLU + r"|ishani|is[ \t]+hani|is[ \t]+merkezi)(?![a-z0-9])")
+
+
+def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3, firma_haric: bool = False, adres: list | None = None) -> list:
     """İmza başlık satırının altındaki en çok satir_sayisi satırda kişi adı sayılan öbeklerin (başlangıç, bitiş)
     aralıkları. Öbek: boşlukla ayrılmış, büyük harfle başlayan, unvan/kurum/yer sözcüğü olmayan sözcükler; içinde en az bir
     3+ harfli sözcük bulunmalı (tek harf baş harf ya da OCR kırıntısıdır). Sözlük sözcüğü yalnız ad ya da soyad
-    listesindeyse girer ("Kaya"); "Müdürü", "Sağlık" kalır. Kurum personeli istisnası ayrıca uygulanır."""
+    listesindeyse girer ("Kaya"); "Müdürü", "Sağlık" kalır. Kurum personeli istisnası ayrıca uygulanır.
+    Kaşe başlığının altında blok 5 satırdır (unvan, ad, adres, vergi dairesi, telefon). adres: liste verilirse bloktaki adres
+    satırları eklenir ve o satırda ad aranmaz.
+    firma_haric: kaşe başlığı altında ticaret unvanıyla BİTEN satır atlanır; "Mhmt Yıldrm Elektrik Teknisyeni" atlanmaz (23.12.2026)."""
     sik, nadir, soyad = _ad_listeleri()
     satirlar, bas = [], 0
     for satir in metin.split("\n"):
@@ -2983,7 +2996,9 @@ def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3) -> list:
             i += 1
             continue
         j = i + 1
-        while j < len(satirlar) and j <= i + satir_sayisi:
+        kase = bool(re.search(r"(?<![a-z])(?:ka[sg]e|muhur|ticaret)", katla(satirlar[i][1])))
+        boy = max(satir_sayisi, 5) if kase else satir_sayisi
+        while j < len(satirlar) and j <= i + boy:
             bas, satir = satirlar[j]
             if not satir.strip():
                 if j == i + 1:
@@ -2993,6 +3008,16 @@ def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3) -> list:
                 break
             if imza_basligi_mi(satir) or len(_SOZCUK.findall(satir)) > 12:
                 break
+            kat = katla_esit(satir)
+            alan = _KASE_ALANI.search(kat)
+            if adres is not None and (a := _KASE_ADRES.search(kat)) and not (alan and alan.start() < a.start()):
+                uc = len(satir[:alan.start() if alan else len(satir)].rstrip(" \t,;-|/"))
+                adres.append((bas + len(satir) - len(satir.lstrip()), bas + uc))
+                j += 1
+                continue
+            if firma_haric and kase and _KASE_UNVANI.search(kat):
+                j += 1
+                continue
             ms = list(re.finditer(r"\S+", satir))
             ws = [m.group(0).strip(".,;:&()[]/|-") for m in ms]
             buyuk = [bool(w) and w[:1].isupper() and w.isalpha() and katla(w) not in _IMZA_KORU
@@ -3013,12 +3038,28 @@ def imza_blogu_araliklari(metin: str, satir_sayisi: int = 3) -> list:
                 if a:
                     obek.append((m, w))
                     continue
-                if obek and any(len(w2) >= 3 for _, w2 in obek):
+                if obek and any(len(w2) >= 3 for _, w2 in obek) \
+                        and not _VERGI_DAIRESI.match(kat, obek[-1][0].end()):     # "Örnkent V.D. 1234567890"
                     ar.append((bas + obek[0][0].start(), bas + obek[-1][0].end()))
                 obek = []
             j += 1
         i = j
     return ar
+
+
+# Malzeme adı (23.12.2026): "23 AWG 100 Saf Bakır Şielded" kaleminde "Bakır" ad listesinde de bulunur; yanındaki tanınmayan
+# sözcükle birlikte kişi sayılıyor, belgenin öteki kalemlerine de yayılıyordu. Yalnız hemen önünde malzeme niteliği varsa.
+_MALZEME = frozenset("bakir celik demir altin gumus kursun pirinc cinko kalay bronz".split())
+_MALZEME_ONU = re.compile(r"(?:(?<![a-z])(?:saf|som|elektrolitik|oksijensiz|kalayli|paslanmaz|galvanizli|orgulu|awg)|%[ \t]?\d{1,3}"
+                          r"|(?<![a-z])awg[ \t]+%?\d{1,3}[ \t]+[a-z]{2,4}|\d[ \t]?mm2?)[ \t]+$")
+
+
+def malzeme_kirp(metin: str, b: int, e: int) -> tuple | None:
+    """Aralık malzeme adıyla başlıyorsa o sözcük atılır; geriye en az iki sözcük kalmıyorsa aralık kişi değildir (None)."""
+    sz = list(_SOZCUK.finditer(metin, b, e))
+    if not sz or katla(sz[0].group(0)) not in _MALZEME or not _MALZEME_ONU.search(katla_esit(metin[max(0, b - 30):b])):
+        return b, e
+    return (sz[1].start(), e) if len(sz) >= 3 else None
 
 
 def ad_araliklari(metin: str, kurum_haric: bool = False, firma_haric: bool = False, acik: list | None = None,
@@ -3296,6 +3337,9 @@ def ad_araliklari(metin: str, kurum_haric: bool = False, firma_haric: bool = Fal
     kisi_olarak = {katla(metin[b:e]) for b, e in birlesik if (b, e) not in tuzel}
     son = []
     for b, e in birlesik:
+        if (kirpik := malzeme_kirp(metin, b, e)) is None:
+            continue
+        b, e = kirpik
         if yer_kurum_adi(b, e) or (firma_haric and firma_adi(e)):
             continue
         if (b, e) in tuzel and katla(metin[b:e]) not in kisi_olarak:
@@ -3780,6 +3824,78 @@ def ocr_yon_supheli(metin: str) -> bool:
         return False
     g = getattr(metin, "guven", None)
     return not (g is not None and g >= YON_GUVEN and ocr_sozluk_orani(metin) >= YON_SOZLUK)
+
+
+# --- Taranmış metinde okunaksız rakam ve tarih (23.12.2026). Elle doldurulmuş teklif formunun matbu yazısı düzgün okunur, el
+# yazısı fiyat "7 SO A 2 SO" olur; sayfa bütün olarak güvenilir sayıldığı için uyarı çıkmıyordu. Değer tahmin edilmez ve
+# silinmez, yanına işaret konur.
+OKUNAKSIZ_RAKAM, OKUNAKSIZ_TARIH = "[rakam okunaksız]", "[tarih okunaksız]"
+_BIRIM = r"(?:metre|mt|m2|m3|m|adet|ad|kg|gr|lt|litre|paket|pk|kutu|takim|tk|rulo|top|set|ton|saat|gun|ay|kisi|cift)"
+_MIKTAR = re.compile(r"(?<![a-z0-9])(?:\d[\d.,]*[ \t|]*" + _BIRIM + r"|" + _BIRIM + r"[ \t|]+\d[\d.,]*)(?![a-z0-9])\.?")
+_TUTAR = re.compile(r"[₺]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,4}|\.\d{1,2})?(?:tl|₺)?")
+_PARA_SOZU = frozenset("tl ₺ try kdv haric dahil + - – — = : x * / | yok".split())
+_FIYAT_BASLIGI = re.compile(r"birim[ \t]*fiyat|tutar|toplam")
+_TOPLAM_SATIRI = re.compile(r"[ \t|]*(?:genel[ \t]+|ara[ \t]+)?toplam(?:[ \t]+(?:tutar|bedel|fiyat)[a-z]*)?(?![a-z])[ \t:|]*")
+_BITISIK_TARIH = re.compile(r"(?<![\d.,/-])(\d{3,4})\.(20[2-4]\d)(?![\d.,/-])")
+# eğik çizgi 7 okunmuş: "1371272026" (yazar kasa fişi). Vergi numarası da 10 hanelidir; vergi satırında aranmaz
+_YEDILI_TARIH = re.compile(r"(?<![\d.,/-])(?!\d{1,2}[./]\d{2}[./])(?:0[1-9]|[12]\d|3[01])[7/.](?:0[1-9]|1[0-2])[7/.]20[2-4]\d(?![\d.,/-])")
+_BOZUK_YIL = re.compile(r"(?<![\d.,/-])(?:\d202\d|[013-9]02\d)(?![\d.,/-])")
+
+
+def _bitisik_gun_ay(h: str) -> bool:
+    """"712" → 7.12 olabilir mi? Gün ve ay arasındaki nokta düşmüş hâli: en az bir geçerli bölünüş bulunmalı."""
+    return any(1 <= int(h[:i]) <= 31 and 1 <= int(h[i:]) <= 12 and len(h[i:]) <= 2 for i in (1, 2) if i < len(h))
+
+
+def _okunaksiz_tutar(kuyruk: str, beklenen: int) -> bool:
+    """Fiyat hücrelerinin metni okunaksız mı: beklenen sayıda düzgün tutar yok ve harf, simge karışık parça ya da dağılmış
+    tek haneler var. Boş hücre (doldurulmamış form) okunaksız değildir."""
+    ps = [p.strip("()[]") for p in re.split(r"[ \t|]+", kuyruk) if p.strip("()[]")]
+    ks = [katla(p) for p in ps]
+    temiz = [k for k in ks if _TUTAR.fullmatch(k)]
+    bozuk = [p for p, k in zip(ps, ks) if k not in _PARA_SOZU and not _TUTAR.fullmatch(k)
+             and (re.search(r"\d", p) or not p.isalpha() or (len(p) <= 4 and p.isupper()))]
+    tek_hane = sum(len(k) == 1 for k in temiz)
+    return (len(temiz) - tek_hane < beklenen) and (bool(bozuk) or tek_hane >= 2)
+
+
+def okunaksiz_isaretle(metin: str) -> str:
+    """OCR metninde okunaksız fiyat satırının sonuna ve belirsiz tarihin yanına işaret koyar; metnin kendisini değiştirmez.
+    Fiyat yalnız fiyat başlığı taşıyan tablonun kalem ve toplam satırlarında aranır. İki kez çağrılırsa işaret yinelenmez."""
+    cikti, beklenen, kalan = [], 0, 0
+    for satir in metin.split("\n"):
+        kat = katla_esit(satir)
+        if OKUNAKSIZ_RAKAM in satir or OKUNAKSIZ_TARIH in satir:
+            cikti.append(satir)
+            continue
+        toplam = _TOPLAM_SATIRI.match(kat)
+        if _FIYAT_BASLIGI.search(kat) and not re.search(r"\d", kat) and not (toplam and kalan and "fiyat" not in kat):
+            fiyat = bool(re.search(r"fiyat", kat))
+            if not toplam or fiyat:
+                beklenen, kalan = (2 if fiyat and re.search(r"tutar|toplam", kat) else 1), 60
+        elif kalan:
+            kalan -= 1
+            kuyruk, n = None, beklenen
+            if toplam:
+                kuyruk, n = kat[toplam.end():], 1
+            elif re.match(r"[ \t|]*\d{1,3}[ \t.)|-]", kat) and (ms := list(_MIKTAR.finditer(kat))):
+                kuyruk = kat[ms[-1].end():]
+            if kuyruk is not None and _okunaksiz_tutar(satir[len(satir) - len(kuyruk):], n):
+                satir = satir.rstrip() + " " + OKUNAKSIZ_RAKAM
+        yeni = _BITISIK_TARIH.sub(lambda m: m.group(0) + (" " + OKUNAKSIZ_TARIH if _bitisik_gun_ay(m.group(1)) else ""), satir)
+        if yeni == satir and not re.search(r"vergi|vkn|v\.?[ \t]?d\b|tckn|iban|(?<![a-z])no(?![a-z])", kat):
+            yeni = _YEDILI_TARIH.sub(lambda m: m.group(0) + " " + OKUNAKSIZ_TARIH, satir)
+        if yeni == satir and _BOZUK_YIL.search(kat) and not re.search(r"\d[./]\d{1,2}[./]\d", kat) and (
+                "tarih" in kat or len(kat.split()) <= 4 and not re.search(r"toplam|tutar|tl\b|₺|(?<![a-z])no|sayi|kod|\[", kat)):
+            yeni = satir.rstrip() + " " + OKUNAKSIZ_TARIH
+        cikti.append(yeni)
+    return "\n".join(cikti)
+
+
+def okunaksiz_ozeti(metin: str) -> str:
+    """İşaretlenmiş metnin uyarı cümlesi; işaret yoksa boş."""
+    r, t = metin.count(OKUNAKSIZ_RAKAM), metin.count(OKUNAKSIZ_TARIH)
+    return " ve ".join(([f"{r} satırda rakam"] if r else []) + ([f"{t} yerde tarih"] if t else [])) + (" okunaksız" if r or t else "")
 
 
 def ocr_guvenilir(metin: str) -> bool:

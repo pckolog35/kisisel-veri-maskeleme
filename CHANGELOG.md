@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+### Sürüm 0.30.1 (23.12.2026)
+
+- **Okunaksız fiyat ve tarih işaretlenir.** Elle doldurulmuş formda matbu yazı düzgün, el yazısı fiyat bozuk okunuyor, sayfa yine de sorunsuz görünüyordu. Fiyat tablosunda okunamayan satırın sonuna "[rakam okunaksız]", günü ve ayı bitişik ya da yılı bozuk okunmuş tarihin yanına "[tarih okunaksız]" yazılır; program ayrıca sayfa numarasıyla uyarır. Değer tahmin edilmez ve silinmez.
+- **Kaşe bölümündeki bozuk ad ve adres.** Taranmış belgede "Ad – Soyad / Unvan (Kaşe)", "Kaşe ve İmza" gibi başlıkların altında yanlış okunmuş ad ve adres açık kalabiliyordu; artık maskelenir.
+- **Malzeme adı kişi sayılmaz.** "100 Saf Bakır" gibi kalemlerde malzeme adı kişi adı sanılıp silinebiliyordu.
+
 ### Sürüm 0.30.0 (22.12.2026)
 
 Deponun tamamı yeniden denetlendi; bulunan açıklar bu sürümde kapatıldı.

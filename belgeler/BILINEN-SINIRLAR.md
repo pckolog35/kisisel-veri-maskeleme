@@ -193,6 +193,14 @@ yapıştırmak yerine Excel ya da CSV dosyası olarak tarayın; dosyada sütunla
 - Etiketsiz ve bitişik yazılmış yabancı telefonu ("+4915112345678") ve çevresinde araçla ilgili sözcük bulunmayan
   noktalı ya da tireli plakayı ("34.ABC.123") tanımaz; bu yazımlar tarih ve kodlarla karışır.
 
+## El yazısı rakam ve tarih
+
+- İşaret yalnız biçimi bozuk değere konur. Yanlış ama düzgün okunan rakam ("20" yerine "30") işaretlenmez; el yazısı
+  tutar, miktar ve tarih her zaman asıl belgeden alınmalıdır.
+- Fiyat yalnız fiyat başlığı okunan tabloda, sıra numarası ve miktarı okunan satırda denetlenir.
+- Aynı sayfaya yan yana dizilmiş fişlerin satırları birbirine karışabilir; tutarın önündeki yıldız "1" okunabilir.
+- Kaşenin altındaki ad, üstündeki başlık okunamamışsa ve ad da bozuk okunmuşsa açık kalabilir.
+
 ## Yapay zekâ aracı eklentisi
 
 - Klasör araması durdurulmaz: Grep aracının klasör hedefi, `grep -r`, `rg` ve `findstr /s` CSV, e-posta, RTF gibi metin
